@@ -18,44 +18,61 @@ Canvas { // High-detail dual spectrum & wave visualizer
     property real strokeOpacity: 0.95
     property real saturation: 1.3
     property real blurAmount: 0.1
-    property string visualStyle: "bars" // unused, for compatibility with PlayerControl.qml props
+    property string visualStyle: "bars"
     property int maxBars: 32
 
     property var peakHistory: []
+    property var _displayValues: []
 
     onPointsChanged: () => {
         root.requestPaint()
     }
+    onLiveChanged: root.requestPaint()
 
     anchors.fill: parent
     onPaint: {
         var ctx = getContext("2d");
         ctx.clearRect(0, 0, width, height);
 
+        var sidebarMode = root.visualStyle === "sidebar";
         var rawPts = root.points;
         var maxVal = root.maxVisualizerValue || 1;
         var h = height;
         var w = width;
         var n = rawPts.length;
-        if (n < 2) return;
+        if (n < 2) {
+            root._displayValues = [];
+            if (sidebarMode) {
+                ctx.strokeStyle = Qt.rgba(root.color.r, root.color.g, root.color.b, 0.14);
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(0, h - 1);
+                ctx.lineTo(w, h - 1);
+                ctx.stroke();
+            }
+            return;
+        }
 
-        var numBars = Math.min(48, n);
-        var barGap = 3.0;
+        var numBars = Math.min(root.maxBars, n);
+        var barGap = sidebarMode ? 4.0 : 3.0;
         var totalGap = barGap * (numBars - 1);
         var barWidth = Math.max(2.0, (w - totalGap) / numBars);
+        var maxBarHeight = h * (sidebarMode ? 0.24 : 0.88);
 
-        // Smooth values & calculate peak caps
-        var smoothVals = [];
+        // Smooth incoming values while keeping quick transients readable.
+        var nextDisplayValues = [];
         var pts = [];
         for (var i = 0; i < numBars; ++i) {
             var srcIdx = Math.floor(i * (n / numBars));
             var rawVal = rawPts[srcIdx] || 0;
-            var val = (root.live ? rawVal : 0) / maxVal;
-            val = Math.min(1.0, Math.max(0.0, val));
-            smoothVals.push(val);
+            var targetVal = Math.min(1.0, Math.max(0.0, (root.live ? rawVal : 0) / maxVal));
+            var previousVal = root._displayValues[i] || 0;
+            var blend = targetVal > previousVal ? 0.62 : 0.28;
+            var val = previousVal + (targetVal - previousVal) * blend;
+            nextDisplayValues.push(val);
 
             var x = i * (barWidth + barGap);
-            var barH = val * (h * 0.88);
+            var barH = val * maxBarHeight;
             var y = h - barH;
             pts.push({ x: x + barWidth / 2, y: y });
 
@@ -88,6 +105,7 @@ Canvas { // High-detail dual spectrum & wave visualizer
                 ctx.fill();
             }
         }
+        root._displayValues = nextDisplayValues;
 
         // Overlay: Smooth Bezier Crest Line along top of bars
         if (pts.length > 2 && root.strokeWidth > 0) {

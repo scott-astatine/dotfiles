@@ -321,6 +321,7 @@ MouseArea {
         // MPRIS Crystal HUD (wide island with shard visualizer)
         Loader {
             Layout.alignment: Qt.AlignHCenter
+            Layout.preferredWidth: Math.min(760, root.width - 48)
             Layout.topMargin: 20
             active: Boolean(MprisController.activePlayer?.trackTitle)
             visible: active
@@ -329,7 +330,7 @@ MouseArea {
                 player: MprisController.activePlayer
                 style: "crystal"
                 implicitWidth: 760
-                implicitHeight: 188
+                implicitHeight: 216
                 radius: 36
             }
         }

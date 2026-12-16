@@ -125,6 +125,8 @@ Variants {
                 onStreamFinished: {
                     const output = wallpaperSizeOutputCollector.text;
                     const [width, height] = output.split(" ").map(Number);
+                    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0)
+                        return;
                     const [screenWidth, screenHeight] = [bgRoot.screen.width, bgRoot.screen.height];
                     bgRoot.wallpaperWidth = width;
                     bgRoot.wallpaperHeight = height;
@@ -136,7 +138,7 @@ Variants {
         property string activeWallpaperSource: bgRoot.wallpaperSafetyTriggered ? "" : (bgRoot.wallpaperPath ? (bgRoot.wallpaperPath.startsWith("file://") ? `${bgRoot.wallpaperPath}?v=${bgRoot.reloadToken}` : `file://${bgRoot.wallpaperPath}?v=${bgRoot.reloadToken}`) : "")
 
         onActiveWallpaperSourceChanged: {
-            prevWallpaper.source = `${Directories.cache}prev_wallpaper.jpg?v=${bgRoot.reloadToken}`;
+            prevWallpaper.source = `file://${Directories.previousWallpaperPath}?v=${bgRoot.reloadToken}`;
             prevWallpaper.opacity = 1.0;
             wallpaper.scale = 1.06;
             wallpaper.opacity = 0;
@@ -154,7 +156,7 @@ Variants {
                 cache: false
                 smooth: true
                 fillMode: Image.PreserveAspectCrop
-                source: `${Directories.cache}prev_wallpaper.jpg?v=${bgRoot.reloadToken}`
+                source: `file://${Directories.previousWallpaperPath}?v=${bgRoot.reloadToken}`
                 x: wallpaper.x
                 y: wallpaper.y
                 width: wallpaper.width

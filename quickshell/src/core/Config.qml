@@ -580,6 +580,15 @@ Singleton {
             property JsonObject wallpaperSelector: JsonObject {
                 property bool useSystemFileDialog: false
             }
+
+            property JsonObject fileExplorer: JsonObject {
+                property bool cyberpunkTheme: true
+                property bool showHidden: false
+                property string defaultPath: ""
+                property real sizeScale: 1.0
+                property list<var> pinnedPlaces: []
+                property list<var> marks: []
+            }
             
             property JsonObject windows: JsonObject {
                 property bool showTitlebar: true // Client-side decoration for shell apps

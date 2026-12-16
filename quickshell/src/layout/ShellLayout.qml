@@ -23,6 +23,7 @@ import "../modules/drawers/right"
 import "../modules/overlay"
 import "../modules/dialogs"
 import "../modules/wallpaper"
+import "../modules/fileExplorer"
 
 Scope {
     id: root
@@ -32,6 +33,7 @@ Scope {
     Bar {}
     Cheatsheet {}
     Dock { extraCondition: Config.options.dock.enable }
+    FileExplorer {}
     Lock {}
     MediaControls {}
     NotificationPopup {}

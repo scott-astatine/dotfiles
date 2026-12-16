@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-source $(eval echo $${QUICKSHELL_VIRTUAL_ENV:-$VIRTUAL_ENV})/bin/activate
-"$SCRIPT_DIR/find_regions.py" "$@"
-deactivate
+bash "$SCRIPT_DIR/../run-python.sh" "$SCRIPT_DIR/find_regions.py" "$@"

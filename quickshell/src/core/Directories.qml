@@ -24,22 +24,25 @@ Singleton {
     // Other dirs used by the shell, without "file://"
     property string assetsPath: Quickshell.shellPath("assets")
     property string scriptPath: Quickshell.shellPath("src/scripts")
-    property string defaultWallpaperPath: FileUtils.trimFileProtocol(`${Directories.cache}current_wallpaper.jpg`)
+    property string homePath: FileUtils.trimFileProtocol(Directories.home).replace(/\/$/, "")
+    readonly property string privateTempRoot: FileUtils.trimFileProtocol(StandardPaths.standardLocations(StandardPaths.RuntimeLocation)[0] || Directories.cache)
+    property string defaultWallpaperPath: `${Directories.homePath}/.cache/current_wallpaper.jpg`
+    property string previousWallpaperPath: `${Directories.homePath}/.cache/prev_wallpaper.jpg`
     property string favicons: FileUtils.trimFileProtocol(`${Directories.cache}/media/favicons`)
     property string coverArt: FileUtils.trimFileProtocol(`${Directories.cache}/media/coverart`)
-    property string tempImages: "/tmp/quickshell/media/images"
+    property string tempImages: `${Directories.privateTempRoot}/quickshell/media/images`
     property string latexOutput: FileUtils.trimFileProtocol(`${Directories.cache}/media/latex`)
     property string shellConfig: FileUtils.trimFileProtocol(`${Directories.config}/quickshell`)
     property string shellConfigName: "config.json"
     property string shellConfigPath: `${Directories.shellConfig}/${Directories.shellConfigName}`
-	property string todoPath: FileUtils.trimFileProtocol(`${Directories.state}/user/todo.json`)
-	property string notesPath: FileUtils.trimFileProtocol(`${Directories.state}/user/notes.txt`)
-	property string conflictCachePath: FileUtils.trimFileProtocol(`${Directories.cache}/conflict-killer`)
+    property string todoPath: FileUtils.trimFileProtocol(`${Directories.state}/user/todo.json`)
+    property string notesPath: FileUtils.trimFileProtocol(`${Directories.state}/user/notes.txt`)
+    property string conflictCachePath: FileUtils.trimFileProtocol(`${Directories.cache}/conflict-killer`)
     property string notificationsPath: FileUtils.trimFileProtocol(`${Directories.cache}/notifications/notifications.json`)
     property string generatedMaterialThemePath: FileUtils.trimFileProtocol(`${Directories.state}/user/generated/colors.json`)
     property string generatedWallpaperCategoryPath: FileUtils.trimFileProtocol(`${Directories.state}/user/generated/wallpaper/category.txt`)
-    property string cliphistDecode: FileUtils.trimFileProtocol(`/tmp/quickshell/media/cliphist`)
-    property string screenshotTemp: "/tmp/quickshell/media/screenshot"
+    property string cliphistDecode: `${Directories.privateTempRoot}/quickshell/media/cliphist`
+    property string screenshotTemp: `${Directories.privateTempRoot}/quickshell/media/screenshot`
     property string wallpaperSwitchScriptPath: FileUtils.trimFileProtocol(`${Directories.shellConfig}/src/scripts/wallpaper/setwallpaper.sh`)
     property string wallpaperShuffleScriptPath: FileUtils.trimFileProtocol(`${Directories.shellConfig}/src/scripts/wallpaper/shufflewallpaper`)
     property string wallpaperSetScriptPath: FileUtils.trimFileProtocol(`${Directories.shellConfig}/src/scripts/wallpaper/setwallpaper.sh`)
@@ -55,13 +58,14 @@ Singleton {
     property string userAvatarPathRicersAndWeirdSystems2: FileUtils.trimFileProtocol(`${Directories.home}.face.icon`)
     // Cleanup on init
     Component.onCompleted: {
-        Quickshell.execDetached(["mkdir", "-p", `${shellConfig}`])
-        Quickshell.execDetached(["mkdir", "-p", `${favicons}`])
-        Quickshell.execDetached(["bash", "-c", `rm -rf '${coverArt}'; mkdir -p '${coverArt}'`])
-        Quickshell.execDetached(["bash", "-c", `rm -rf '${latexOutput}'; mkdir -p '${latexOutput}'`])
-        Quickshell.execDetached(["bash", "-c", `rm -rf '${cliphistDecode}'; mkdir -p '${cliphistDecode}'`])
-        Quickshell.execDetached(["mkdir", "-p", `${aiChats}`])
-        Quickshell.execDetached(["mkdir", "-p", `${userActions}`])
-        Quickshell.execDetached(["rm", "-rf", `${tempImages}`])
+        Quickshell.execDetached(["mkdir", "-p", `${shellConfig}`]);
+        Quickshell.execDetached(["mkdir", "-p", `${favicons}`]);
+        Quickshell.execDetached(["bash", "-c", 'rm -rf -- "$1" && mkdir -p -- "$1"', "reset-directory", coverArt]);
+        Quickshell.execDetached(["bash", "-c", 'rm -rf -- "$1" && mkdir -p -- "$1"', "reset-directory", latexOutput]);
+        Quickshell.execDetached(["bash", "-c", 'rm -rf -- "$1" && mkdir -p -- "$1"', "reset-directory", cliphistDecode]);
+        Quickshell.execDetached(["mkdir", "-p", `${aiChats}`]);
+        Quickshell.execDetached(["mkdir", "-p", `${userActions}`]);
+        Quickshell.execDetached(["bash", "-c", 'rm -rf -- "$1" && mkdir -p -- "$1"', "reset-directory", tempImages]);
+        Quickshell.execDetached(["mkdir", "-p", screenshotTemp]);
     }
 }

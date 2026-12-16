@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-source $(eval echo $${QUICKSHELL_VIRTUAL_ENV:-$VIRTUAL_ENV})/bin/activate
-GIO_USE_VFS=local "$SCRIPT_DIR/thumbgen.py" "$@"
-THUMBGEN_EXIT_CODE=$?
-deactivate
-
-exit $THUMBGEN_EXIT_CODE
+GIO_USE_VFS=local bash "$SCRIPT_DIR/../run-python.sh" "$SCRIPT_DIR/thumbgen.py" "$@"

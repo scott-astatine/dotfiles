@@ -7,8 +7,11 @@ readonly GOOGLE_SANS_FLEX_SHA256="b7375131bffc5eaaebeb65c69529ba10e7f7a9962b9134
 readonly DOTFILES_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 
 PACKAGES=(
-    hyprland quickshell hyprpicker hyprshot hyprsunset hyprpolkitagent
+    # Hyprland compositor and the companion utilities used by these configs.
+    hyprland hyprcursor hyprpicker hyprshot hyprsunset hyprpolkitagent
     xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xorg-xwayland
+    # Quickshell imports these QML modules directly.
+    qt6-5compat qt6-positioning
     kitty dolphin rofi fish tmux btop easyeffects blueman network-manager-applet
     pipewire pipewire-pulse wireplumber
     networkmanager bluez bluez-utils
@@ -167,11 +170,11 @@ link_path "$DOTFILES_DIR/tmux/.tmux.conf" "$HOME/.tmux.conf"
 link_path "$DOTFILES_DIR/tmux/.tmux-manage" "$HOME/.tmux-manage"
 link_path "$DOTFILES_DIR/quickshell/src/scripts/wallpaper/setwallpaper.sh" "$HOME/.local/bin/setwall"
 link_path "$DOTFILES_DIR/quickshell/src/scripts/wallpaper/shufflewallpaper" "$HOME/.local/bin/shufflewallpaper"
+
 # Wallpaper color extraction writes to this file, so keep a user-owned copy instead of symlinking it.
 if [[ ! -e "$HOME/.tmux-colors.conf" ]]; then
     cp -- "$DOTFILES_DIR/tmux/.tmux-colors.conf" "$HOME/.tmux-colors.conf"
 fi
-
 
 mkdir -p -- "$HOME/.cache"
 if [[ ! -e "$HOME/.cache/current_wallpaper.jpg" ]]; then

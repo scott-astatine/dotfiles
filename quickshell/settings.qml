@@ -7,15 +7,15 @@
 //@ pragma Env QT_SCALE_FACTOR=1
 
 import QtQuick
-import "../../components"
+import "src/components"
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Window
 import Quickshell
-import "../../services"
-import "."
-import "../../core"
-import "../../core/functions" as CF
+import "src/services"
+import "src/modules/settings"
+import "src/core"
+import "src/core/functions" as CF
 
 ApplicationWindow {
     id: root
@@ -26,43 +26,48 @@ ApplicationWindow {
         {
             name: Translation.tr("Quick"),
             icon: "instant_mix",
-            component: "modules/settings/QuickConfig.qml"
+            component: "src/modules/settings/QuickConfig.qml"
         },
         {
             name: Translation.tr("General"),
             icon: "browse",
-            component: "modules/settings/GeneralConfig.qml"
+            component: "src/modules/settings/GeneralConfig.qml"
         },
         {
             name: Translation.tr("Bar"),
             icon: "toast",
             iconRotation: 180,
-            component: "modules/settings/BarConfig.qml"
+            component: "src/modules/settings/BarConfig.qml"
         },
         {
             name: Translation.tr("Background"),
             icon: "texture",
-            component: "modules/settings/BackgroundConfig.qml"
+            component: "src/modules/settings/BackgroundConfig.qml"
         },
         {
             name: Translation.tr("Interface"),
             icon: "bottom_app_bar",
-            component: "modules/settings/InterfaceConfig.qml"
+            component: "src/modules/settings/InterfaceConfig.qml"
         },
         {
             name: Translation.tr("Services"),
             icon: "settings",
-            component: "modules/settings/ServicesConfig.qml"
+            component: "src/modules/settings/ServicesConfig.qml"
         },
         {
             name: Translation.tr("Advanced"),
             icon: "construction",
-            component: "modules/settings/AdvancedConfig.qml"
+            component: "src/modules/settings/AdvancedConfig.qml"
+        },
+        {
+            name: Translation.tr("All options"),
+            icon: "tune",
+            component: "src/modules/settings/AllOptionsConfig.qml"
         },
         {
             name: Translation.tr("About"),
             icon: "info",
-            component: "modules/settings/About.qml"
+            component: "src/modules/settings/About.qml"
         }
     ]
     property int currentPage: 0

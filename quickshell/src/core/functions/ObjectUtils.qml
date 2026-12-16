@@ -16,7 +16,7 @@ Singleton {
         // Handle array-like Qt objects (e.g., have length and numeric keys)
         if (
             typeof qtObj.length === "number" &&
-            qtObj.length > 0 &&
+            qtObj.length >= 0 &&
             Object.keys(qtObj).every(
                 key => !isNaN(key) || key === "length"
             )
@@ -55,7 +55,7 @@ Singleton {
         const isQtArrayLike = obj => {
             return obj && typeof obj === "object" &&
                 typeof obj.length === "number" &&
-                obj.length > 0 &&
+                obj.length >= 0 &&
                 Object.keys(obj).every(key => !isNaN(key) || key === "length");
         };
 

@@ -31,7 +31,7 @@
     },
     "palette": {
       "accentColor": "",
-      "type": "scheme-fidelity"
+      "type": "scheme-content"
     },
     "transparency": {
       "automatic": false,
@@ -80,7 +80,7 @@
       "workspaceZoom": 1.07
     },
     "thumbnailPath": "",
-    "wallpaperPath": "",
+    "wallpaperPath": "/home/scott/.cache/current_wallpaper.jpg",
     "widgets": {
       "clock": {
         "cookie": {
@@ -170,7 +170,7 @@
     "tooltips": {
       "clickToShow": false
     },
-    "topLeftIcon": "spark",
+    "topLeftIcon": "arch",
     "utilButtons": {
       "showColorPicker": false,
       "showDarkModeToggle": true,
@@ -239,6 +239,14 @@
       "kitty"
     ],
     "pinnedOnStartup": false
+  },
+  "fileExplorer": {
+    "cyberpunkTheme": false,
+    "defaultPath": "",
+    "marks": [],
+    "pinnedPlaces": [],
+    "showHidden": false,
+    "sizeScale": 1.2
   },
   "hacks": {
     "arbitraryRaceConditionDelay": 20

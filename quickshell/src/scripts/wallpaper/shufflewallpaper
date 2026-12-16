@@ -75,6 +75,25 @@ fi
 
 echo ":: Applying Quickshell wallpaper: $NEW_WALL"
 
+# Keep the path consumed by Background.qml in sync with the cache image. The
+# Quickshell config FileView watches this file and reloads the wallpaper path.
+CONFIG_FILE="$HOME/.config/quickshell/config.json"
+if [ -f "$CONFIG_FILE" ]; then
+    if ! command -v jq >/dev/null 2>&1; then
+        echo ":: jq is required to update the Quickshell wallpaper setting." >&2
+        exit 1
+    fi
+    if ! jq --arg path "$NEW_WALL" '.background.wallpaperPath = $path' "$CONFIG_FILE" > "$CONFIG_FILE.tmp"; then
+        rm -f "$CONFIG_FILE.tmp"
+        echo ":: Could not update the Quickshell wallpaper setting." >&2
+        exit 1
+    fi
+    if ! mv "$CONFIG_FILE.tmp" "$CONFIG_FILE"; then
+        echo ":: Could not save the Quickshell wallpaper setting." >&2
+        exit 1
+    fi
+fi
+
 # Kill legacy swaybg processes
 killall swaybg 2>/dev/null || true
 systemctl --user stop swaybg-wallpaper 2>/dev/null || true

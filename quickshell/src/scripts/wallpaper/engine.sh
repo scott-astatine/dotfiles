@@ -304,10 +304,8 @@ switch() {
     fi
 
     matugen "${matugen_args[@]}"
-    source "$(eval echo $${QUICKSHELL_VIRTUAL_ENV:-$VIRTUAL_ENV})/bin/activate"
-    python3 "$SCRIPT_DIR/extract_palette.py" "${generate_colors_material_args[@]}" \
+    bash "$SCRIPT_DIR/../run-python.sh" "$SCRIPT_DIR/extract_palette.py" "${generate_colors_material_args[@]}" \
         > "$STATE_DIR"/user/generated/material_colors.scss
-    deactivate
     "$SCRIPT_DIR"/apply_colors.sh
 
     # Pass screen width, height, and wallpaper path to post_process
@@ -337,9 +335,7 @@ main() {
 
     detect_scheme_type_from_image() {
         local img="$1"
-        source "$(eval echo $${QUICKSHELL_VIRTUAL_ENV:-$VIRTUAL_ENV})/bin/activate"
-        "$SCRIPT_DIR"/color_scheme.py "$img" 2>/dev/null | tr -d '\n'
-        deactivate
+        bash "$SCRIPT_DIR/../run-python.sh" "$SCRIPT_DIR/color_scheme.py" "$img" 2>/dev/null | tr -d '\n'
     }
 
     while [[ $# -gt 0 ]]; do

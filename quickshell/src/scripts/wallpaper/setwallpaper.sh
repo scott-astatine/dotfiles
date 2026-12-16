@@ -21,11 +21,26 @@ echo ":: Updating wallpaper path to: $WALLPAPER"
 if [ -f "$HOME/.cache/current_wallpaper.jpg" ]; then
     cp "$HOME/.cache/current_wallpaper.jpg" "$HOME/.cache/prev_wallpaper.jpg" 2>/dev/null || true
 fi
-cp "$WALLPAPER" "$HOME/.cache/current_wallpaper.jpg"
+if ! cp "$WALLPAPER" "$HOME/.cache/current_wallpaper.jpg"; then
+    echo "Error: Could not copy wallpaper to the active cache." >&2
+    exit 1
+fi
 
 # 1. Update Quickshell config.json
-if command -v jq >/dev/null 2>&1 && [ -f "$HOME/.config/quickshell/config.json" ]; then
-    jq --arg path "$WALLPAPER" '.background.wallpaperPath = $path' "$HOME/.config/quickshell/config.json" > "$HOME/.config/quickshell/config.json.tmp" && mv "$HOME/.config/quickshell/config.json.tmp" "$HOME/.config/quickshell/config.json"
+if [ -f "$HOME/.config/quickshell/config.json" ]; then
+    if ! command -v jq >/dev/null 2>&1; then
+        echo "Error: jq is required to update the Quickshell wallpaper setting." >&2
+        exit 1
+    fi
+    if ! jq --arg path "$WALLPAPER" '.background.wallpaperPath = $path' "$HOME/.config/quickshell/config.json" > "$HOME/.config/quickshell/config.json.tmp"; then
+        rm -f "$HOME/.config/quickshell/config.json.tmp"
+        echo "Error: Could not update the Quickshell wallpaper setting." >&2
+        exit 1
+    fi
+    if ! mv "$HOME/.config/quickshell/config.json.tmp" "$HOME/.config/quickshell/config.json"; then
+        echo "Error: Could not save the Quickshell wallpaper setting." >&2
+        exit 1
+    fi
 fi
 
 # 2. Terminate legacy swaybg instances
@@ -38,8 +53,10 @@ if [ -f "$SCRIPT_DIR/extract_colors.py" ]; then
     python3 "$SCRIPT_DIR/extract_colors.py" "$WALLPAPER"
 fi
 
-echo ":: Notifying Quickshell wallpaper engine..."
-quickshell ipc call wallpapers apply "$WALLPAPER" 2>/dev/null || true
+# Config.qml watches config.json. Updating background.wallpaperPath above
+# causes Background.qml and the lock screen to load this wallpaper directly.
+# Calling `wallpapers apply` here would launch this same setter again.
+echo ":: Quickshell will load the updated wallpaper path from config.json."
 
 echo ":: Reloading desktop themes..."
 hyprctl reload 2>/dev/null || true

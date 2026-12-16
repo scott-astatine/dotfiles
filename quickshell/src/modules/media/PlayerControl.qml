@@ -157,6 +157,7 @@ Item { // Player instance — style: "ambient" | "crystal" | "current"
         Item {
             id: currentRoot
             anchors.fill: parent
+            readonly property real artworkSide: Math.min(currentShell.height * 0.88, currentShell.width * 0.36)
 
             StyledRectangularShadow {
                 target: currentShell
@@ -167,10 +168,20 @@ Item { // Player instance — style: "ambient" | "crystal" | "current"
                 anchors.fill: parent
                 anchors.margins: Appearance.sizes.elevationMargin
                 radius: root.radius || 24
-                color: ColorUtils.applyAlpha(blendedColors.colLayer0, 0.78)
-                border.color: ColorUtils.transparentize(blendedColors.colPrimary, 0.45)
+                color: ColorUtils.applyAlpha(blendedColors.colLayer0, 0.92)
+                border.color: ColorUtils.transparentize(blendedColors.colPrimary, 0.32)
                 border.width: 1.5
                 clip: true
+
+                Rectangle {
+                    anchors.fill: parent
+                    gradient: Gradient {
+                        orientation: Gradient.Horizontal
+                        GradientStop { position: 0; color: ColorUtils.applyAlpha(blendedColors.colPrimary, 0.18) }
+                        GradientStop { position: 0.52; color: ColorUtils.applyAlpha(blendedColors.colLayer0, 0.02) }
+                        GradientStop { position: 1; color: ColorUtils.applyAlpha(blendedColors.colSecondary, 0.14) }
+                    }
+                }
 
                 WaveVisualizer {
                     id: visualizerCanvas
@@ -180,13 +191,15 @@ Item { // Player instance — style: "ambient" | "crystal" | "current"
                     points: root.effectiveVisualizerPoints
                     maxVisualizerValue: root.maxVisualizerValue
                     smoothing: root.visualizerSmoothing
+                    visualStyle: "sidebar"
+                    maxBars: 36
                     color: blendedColors.colPrimary
                     secondaryColor: blendedColors.colSecondary
-                    fillOpacity: root.compactMode ? 0.45 : 0.65
-                    strokeWidth: root.compactMode ? 2.5 : 3.5
-                    strokeOpacity: 0.95
-                    saturation: 1.3
-                    blurAmount: 0.1
+                    fillOpacity: 0.34
+                    strokeWidth: 2
+                    strokeOpacity: 0.7
+                    saturation: 1.05
+                    blurAmount: 0
                 }
 
                 RowLayout {
@@ -199,9 +212,10 @@ Item { // Player instance — style: "ambient" | "crystal" | "current"
 
                     MouseArea {
                         id: currentArtArea
-                        Layout.fillHeight: true
-                        Layout.preferredWidth: currentShell.height * 0.95
-                        Layout.maximumWidth: currentShell.height * 0.95
+                        Layout.preferredWidth: currentRoot.artworkSide
+                        Layout.maximumWidth: currentRoot.artworkSide
+                        Layout.preferredHeight: currentRoot.artworkSide
+                        Layout.maximumHeight: currentRoot.artworkSide
                         Layout.alignment: Qt.AlignVCenter
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
@@ -250,7 +264,7 @@ Item { // Player instance — style: "ambient" | "crystal" | "current"
                                 height: 40
                                 colorize: true
                                 color: blendedColors.colPrimary
-                                visible: !currentArtImage.visible
+                                visible: !root.downloaded || currentArtImage.status !== Image.Ready
                             }
                         }
 
@@ -263,9 +277,39 @@ Item { // Player instance — style: "ambient" | "crystal" | "current"
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         Layout.minimumWidth: 0
-                        Layout.rightMargin: 10
-                        Layout.bottomMargin: 10
-                        spacing: 4
+                        spacing: 5
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 7
+
+                            Rectangle {
+                                Layout.preferredWidth: 7
+                                Layout.preferredHeight: 7
+                                radius: width / 2
+                                color: root.isPlaying ? blendedColors.colPrimary : blendedColors.colSubtext
+                            }
+
+                            StyledText {
+                                text: root.isPlaying ? "NOW PLAYING" : "PAUSED"
+                                font.family: "Space Grotesk, sans-serif"
+                                font.pixelSize: Appearance.font.pixelSize.smaller
+                                font.weight: Font.Bold
+                                font.letterSpacing: 1.1
+                                color: blendedColors.colSubtext
+                            }
+
+                            Item {
+                                Layout.fillWidth: true
+                            }
+
+                            MaterialSymbol {
+                                iconSize: 16
+                                fill: 1
+                                color: root.isPlaying ? blendedColors.colPrimary : blendedColors.colSubtext
+                                text: "graphic_eq"
+                            }
+                        }
 
                         StyledText {
                             Layout.fillWidth: true
@@ -846,13 +890,14 @@ Item { // Player instance — style: "ambient" | "crystal" | "current"
 
             RowLayout {
                 anchors.fill: parent
-                anchors.margins: 14
-                spacing: 14
+                anchors.margins: 18
+                spacing: 18
 
                 MouseArea {
                     id: crystalArtArea
-                    Layout.preferredWidth: height
-                    Layout.fillHeight: true
+                    Layout.alignment: Qt.AlignVCenter
+                    Layout.preferredWidth: crystalRoot.width < 560 ? 116 : 164
+                    Layout.preferredHeight: crystalRoot.width < 560 ? 116 : 164
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: {
@@ -863,11 +908,18 @@ Item { // Player instance — style: "ambient" | "crystal" | "current"
                     Rectangle {
                         id: crystalArtCard
                         anchors.fill: parent
-                        radius: 24
+                        radius: 22
                         color: ColorUtils.transparentize(blendedColors.colLayer1, 0.35)
                         border.width: 1
                         border.color: ColorUtils.transparentize(blendedColors.colPrimary, crystalArtArea.containsMouse ? 0.2 : 0.5)
                         clip: true
+
+                        Rectangle {
+                            id: crystalArtMask
+                            anchors.fill: parent
+                            radius: crystalArtCard.radius
+                            visible: false
+                        }
 
                         StyledImage {
                             id: crystalArtImage
@@ -876,7 +928,15 @@ Item { // Player instance — style: "ambient" | "crystal" | "current"
                             fillMode: Image.PreserveAspectCrop
                             cache: false
                             antialiasing: true
-                            visible: root.downloaded && status === Image.Ready
+                            visible: false
+                        }
+
+                        OpacityMask {
+                            id: crystalArtMaskedImage
+                            anchors.fill: parent
+                            source: crystalArtImage
+                            maskSource: crystalArtMask
+                            visible: root.downloaded && crystalArtImage.status === Image.Ready
                         }
 
                         CustomIcon {
@@ -886,7 +946,7 @@ Item { // Player instance — style: "ambient" | "crystal" | "current"
                             height: 40
                             colorize: true
                             color: blendedColors.colPrimary
-                            visible: !crystalArtImage.visible
+                            visible: !crystalArtMaskedImage.visible
                         }
                     }
                 }
@@ -894,38 +954,58 @@ Item { // Player instance — style: "ambient" | "crystal" | "current"
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    spacing: 6
+                    spacing: 5
 
                     RowLayout {
                         Layout.fillWidth: true
-                        spacing: 12
+                        spacing: 7
 
-                        StyledText {
-                            Layout.fillWidth: true
-                            font.family: "Space Grotesk, Google Sans Flex, sans-serif"
-                            font.pixelSize: Appearance.font.pixelSize.huge + 2
-                            font.weight: Font.Bold
-                            color: blendedColors.colOnLayer0
-                            elide: Text.ElideRight
-                            text: root.trackTitleText
-                            animateChange: true
-                            animationDistanceX: 6
+                        Rectangle {
+                            Layout.preferredWidth: 7
+                            Layout.preferredHeight: 7
+                            radius: 4
+                            color: root.isPlaying ? blendedColors.colPrimary : blendedColors.colSubtext
                         }
 
                         StyledText {
-                            font.pixelSize: Appearance.font.pixelSize.normal
+                            text: root.isPlaying ? "NOW PLAYING" : "PAUSED"
+                            font.family: "Space Grotesk, sans-serif"
+                            font.pixelSize: Appearance.font.pixelSize.smaller
+                            font.weight: Font.Bold
+                            font.letterSpacing: 1.5
+                            color: blendedColors.colSubtext
+                        }
+
+                        Item {
+                            Layout.fillWidth: true
+                        }
+
+                        StyledText {
+                            Layout.maximumWidth: parent.width * 0.45
+                            font.pixelSize: Appearance.font.pixelSize.small
                             color: blendedColors.colSubtext
                             elide: Text.ElideRight
-                            Layout.maximumWidth: parent.width * 0.35
                             text: root.trackArtistText
                             animateChange: true
                             animationDistanceX: 4
                         }
                     }
 
+                    StyledText {
+                        Layout.fillWidth: true
+                        font.family: "Space Grotesk, Google Sans Flex, sans-serif"
+                        font.pixelSize: crystalRoot.width < 560 ? Appearance.font.pixelSize.large : Appearance.font.pixelSize.huge + 2
+                        font.weight: Font.Bold
+                        color: blendedColors.colOnLayer0
+                        elide: Text.ElideRight
+                        text: root.trackTitleText
+                        animateChange: true
+                        animationDistanceX: 6
+                    }
+
                     Item {
                         Layout.fillWidth: true
-                        Layout.fillHeight: true
+                        Layout.preferredHeight: 28
 
                         WaveVisualizer {
                             anchors {
@@ -933,7 +1013,7 @@ Item { // Player instance — style: "ambient" | "crystal" | "current"
                                 right: parent.right
                                 bottom: parent.bottom
                             }
-                            height: Math.min(54, parent.height)
+                            height: Math.min(28, parent.height)
                             visible: root.showVisualizer
                             live: root.isPlaying
                             points: root.effectiveVisualizerPoints

@@ -75,9 +75,15 @@ Singleton {
     }
 
     function randomFromCurrentFolder(darkMode = Appearance.m3colors.darkmode) {
-        if (folderModel.count === 0) return;
-        const randomIndex = Math.floor(Math.random() * folderModel.count);
-        const filePath = folderModel.get(randomIndex, "filePath");
+        const candidates = [];
+        for (let i = 0; i < folderModel.count; i++) {
+            if (folderModel.get(i, "fileIsDir")) continue;
+            const path = folderModel.get(i, "filePath") || FileUtils.trimFileProtocol(folderModel.get(i, "fileURL"));
+            if (path) candidates.push(path);
+        }
+        if (candidates.length === 0) return;
+        const randomIndex = Math.floor(Math.random() * candidates.length);
+        const filePath = candidates[randomIndex];
         print("Randomly selected wallpaper:", filePath);
         root.select(filePath, darkMode);
     }

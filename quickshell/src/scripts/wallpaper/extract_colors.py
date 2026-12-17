@@ -49,7 +49,7 @@ ALLOWED_SCHEMES = {
 }
 
 VIDEO_EXTENSIONS = {".mp4", ".webm", ".mkv", ".avi", ".mov"}
-PIPELINE_VERSION = "2.4.0"
+PIPELINE_VERSION = "2.5.0"
 
 
 def clamp01(x: float) -> float:
@@ -968,12 +968,12 @@ def select_accents_and_build_palette(
     on_info_c = check_and_record("infoContainerFg / infoContainer", "semantic", 0.93 if is_dark else 0.19, 0.025, info_h, info_c, 4.8, is_dark)
     on_destr_c = check_and_record("destructiveContainerFg / destructiveContainer", "semantic", 0.93 if is_dark else 0.19, 0.025, destr_h, destr_c, 4.8, is_dark)
 
-    # 5. Glassmorphism Surfaces + Realistic Desktop Blur Composited WCAG Solver
+    # 5. Glassmorphism Surfaces + Translucent Blur Composited WCAG Solver
     wallpaper_backdrop = mix_hex(analysis["meanBackdropHex"], background, 0.30)
-    blur_bright_window_backdrop = "#b9b9bd"
+    blurred_medium_backdrop = "#787882"
     dark_window_backdrop = "#18181f"
     standalone_backdrops = [
-        ("blurredLight", blur_bright_window_backdrop),
+        ("blurredMedium", blurred_medium_backdrop),
         ("darkGray", dark_window_backdrop),
         ("black", "#000000"),
         ("wallpaper", wallpaper_backdrop),
@@ -1046,10 +1046,10 @@ def select_accents_and_build_palette(
             })
         return qthex
 
-    panel_glass_bg = make_verified_glass("panelBg", surface_lowest, 0.44, standalone_backdrops, dark_text_checks, 0.07, "FileExplorer ChamferedFrame panelBg + subtle white sheen")
-    expanded_glass_bg = make_verified_glass("expandedPanelBg", surface_lowest, 0.42, standalone_backdrops, dark_text_checks, 0.07, "expanded ChamferedFrame expandedPanelBg + subtle white sheen")
-    floating_glass_bg = make_verified_glass("floatingBg", floating_panel, 0.50, standalone_backdrops, dark_text_checks, 0.08, "floatingBg + top specular sheen")
-    popover_glass_bg = make_verified_glass("popoverBg", elevated_surface, 0.64, standalone_backdrops, dark_text_checks, render_stack="popoverBg single layer")
+    panel_glass_bg = make_verified_glass("panelBg", surface_lowest, 0.45, standalone_backdrops, dark_text_checks, 0.06, "FileExplorer ChamferedFrame panelBg + subtle white sheen")
+    expanded_glass_bg = make_verified_glass("expandedPanelBg", surface_lowest, 0.44, standalone_backdrops, dark_text_checks, 0.06, "expanded ChamferedFrame expandedPanelBg + subtle white sheen")
+    floating_glass_bg = make_verified_glass("floatingBg", floating_panel, 0.50, standalone_backdrops, dark_text_checks, 0.07, "floatingBg + top specular sheen")
+    popover_glass_bg = make_verified_glass("popoverBg", elevated_surface, 0.48, standalone_backdrops, dark_text_checks, render_stack="popoverBg single layer")
 
     # The expanded preview renders three nested translucent fills: expandedFrameBg
     # + expandedCardBg + expandedViewportBg. Include the frame's Canvas sheen once.
@@ -1057,22 +1057,22 @@ def select_accents_and_build_palette(
     expanded_backdrops = []
     for bd_name, bd_hex in standalone_backdrops:
         panel_eff = composite_over_hex(panel_glass_bg, bd_hex)
-        panel_eff = composite_over_hex(rgba01_to_qthex((1.0, 1.0, 1.0), 0.07), panel_eff)
+        panel_eff = composite_over_hex(rgba01_to_qthex((1.0, 1.0, 1.0), 0.06), panel_eff)
         panel_backdrops.append((f"panel+sheen+{bd_name}", panel_eff))
         expanded_eff = composite_over_hex(expanded_glass_bg, bd_hex)
-        expanded_eff = composite_over_hex(rgba01_to_qthex((1.0, 1.0, 1.0), 0.07), expanded_eff)
+        expanded_eff = composite_over_hex(rgba01_to_qthex((1.0, 1.0, 1.0), 0.06), expanded_eff)
         expanded_backdrops.append((f"expandedFrame+sheen+{bd_name}", expanded_eff))
-    center_glass_bg = make_verified_glass("centerBg", background, 0.24, panel_backdrops, dark_text_checks, render_stack="panelBg + frame sheen > centerBg")
+    center_glass_bg = make_verified_glass("centerBg", background, 0.17, panel_backdrops, dark_text_checks, render_stack="panelBg + frame sheen > centerBg")
     # This same card token is used in inner panes and as the middle expanded layer.
-    card_glass_bg = make_verified_glass("cardBg", surface_low, 0.32, panel_backdrops + expanded_backdrops, dark_text_checks, render_stack="panelBg + sheen > cardBg; expandedFrame + sheen > expandedCardBg")
+    card_glass_bg = make_verified_glass("cardBg", surface_low, 0.22, panel_backdrops + expanded_backdrops, dark_text_checks, render_stack="panelBg + sheen > cardBg; expandedFrame + sheen > expandedCardBg")
     expanded_card_backdrops = [
         (f"expandedFrame+card+{name}", composite_over_hex(card_glass_bg, bg))
         for name, bg in expanded_backdrops
     ]
-    expanded_viewport_bg = make_verified_glass("expandedViewportBg", surface, 0.26, expanded_card_backdrops, dark_text_checks, render_stack="expandedFrame + sheen > expandedCardBg > expandedViewportBg")
+    expanded_viewport_bg = make_verified_glass("expandedViewportBg", surface, 0.18, expanded_card_backdrops, dark_text_checks, render_stack="expandedFrame + sheen > expandedCardBg > expandedViewportBg")
 
-    input_glass_bg = rgba01_to_qthex(hex_to_rgb01(surface_secondary), 0.42 if is_dark else 0.72)
-    keycap_glass_bg = rgba01_to_qthex(hex_to_rgb01(elevated_surface), 0.56 if is_dark else 0.82)
+    input_glass_bg = rgba01_to_qthex(hex_to_rgb01(surface_secondary), 0.29 if is_dark else 0.72)
+    keycap_glass_bg = rgba01_to_qthex(hex_to_rgb01(elevated_surface), 0.39 if is_dark else 0.82)
     keycap_glass_border = rgba01_to_qthex(hex_to_rgb01(outline_strong), 0.48 if is_dark else 0.42)
     glass_divider = rgba01_to_qthex(hex_to_rgb01(text_primary), 0.16 if is_dark else 0.14)
     glass_border = rgba01_to_qthex(hex_to_rgb01(text_primary), 0.24 if is_dark else 0.20)

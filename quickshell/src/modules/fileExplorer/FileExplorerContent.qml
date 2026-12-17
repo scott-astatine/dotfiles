@@ -3053,7 +3053,7 @@ Item {
             z: 18
             blurEnabled: true
             blur: 1.0
-            blurMax: 48
+            blurMax: 38
             saturation: -0.10
             opacity: 0.52
         }

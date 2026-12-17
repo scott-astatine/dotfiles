@@ -24,9 +24,9 @@ Singleton {
     property real autoBackgroundTransparency: {
         const x = wallpaperVibrancy;
         const y = 0.5768 * (x * x) - 0.759 * x + 0.2896;
-        return Math.max(0.38, Math.min(0.60, y + 0.34)) - 0.10 * (m3colors.darkmode ? 0 : 1);
+        return Math.max(0.56, Math.min(0.72, y + 0.52)) - 0.10 * (m3colors.darkmode ? 0 : 1);
     }
-    property real autoContentTransparency: 0.62
+    property real autoContentTransparency: 0.73
     property real backgroundTransparency: Config?.options.appearance.transparency.enable ? (Config?.options.appearance.transparency.automatic ? autoBackgroundTransparency : Config?.options.appearance.transparency.backgroundTransparency) : 0
     property real contentTransparency: Config?.options.appearance.transparency.enable ? (Config?.options.appearance.transparency.automatic ? autoContentTransparency : Config?.options.appearance.transparency.contentTransparency) : 0
 
@@ -153,15 +153,15 @@ Singleton {
     }
 
     glass: QtObject {
-        property color panelBg: "#750f1014"
-        property color cardBg: "#571a1b22"
-        property color centerBg: "#3d0f1014"
-        property color expandedViewportBg: "#4715161b"
+        property color panelBg: "#730f1014"
+        property color cardBg: "#381a1b22"
+        property color centerBg: "#2b0f1014"
+        property color expandedViewportBg: "#2e15161b"
         property color floatingBg: "#80191a21"
         property color expandedPanelBg: "#700f1014"
-        property color popoverBg: "#a322242c"
-        property color inputBg: "#6b1c1d24"
-        property color keycapBg: "#8f22242c"
+        property color popoverBg: "#7a22242c"
+        property color inputBg: "#4a1c1d24"
+        property color keycapBg: "#6322242c"
         property color keycapBorder: "#7a5e6372"
         property color divider: "#29e8ebf2"
         property color border: "#3de8ebf2"

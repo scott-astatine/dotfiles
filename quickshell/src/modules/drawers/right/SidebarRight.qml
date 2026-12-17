@@ -10,7 +10,8 @@ import Quickshell.Wayland
 
 /**
  * Right Command Deck Drawer:
- * Keeps docked on the right edge with a tailored right-edge slide + frosted fade transition.
+ * Keeps docked on the right edge, orchestrating per-block staggered 3D + smoky dissolve
+ * open/close lifecycle cleanly across the 4 modular cards.
  */
 Scope {
     id: root
@@ -21,7 +22,7 @@ Scope {
 
     Timer {
         id: closeCleanupTimer
-        interval: 220
+        interval: 540
         repeat: false
         onTriggered: {
             root._closing = false;
@@ -50,7 +51,6 @@ Scope {
         sourceComponent: PanelWindow {
             id: sidebarRoot
             visible: true
-            property bool _revealed: false
 
             exclusiveZone: 0
             implicitWidth: Math.min(root.sidebarWidth, (screen?.width ?? 1920) - 24)
@@ -80,7 +80,6 @@ Scope {
             }
 
             Component.onCompleted: {
-                _revealed = true;
                 syncFocusGrab();
                 Qt.callLater(() => content.ensureFocus());
             }
@@ -101,7 +100,6 @@ Scope {
                 function onSidebarRightOpenChanged() {
                     sidebarRoot.syncFocusGrab();
                     if (GlobalStates.sidebarRightOpen) {
-                        sidebarRoot._revealed = true;
                         Qt.callLater(() => content.ensureFocus());
                     }
                 }
@@ -116,36 +114,12 @@ Scope {
                 }
             }
 
-            Item {
-                id: animWrapper
+            SidebarRightContent {
+                id: content
                 anchors.fill: parent
-                readonly property bool isShowing: GlobalStates.sidebarRightOpen && !root._closing && sidebarRoot._revealed
-
-                // Tailored right-edge slide + frosted fade transition
-                transform: Translate {
-                    x: animWrapper.isShowing ? 0 : 54
-                    Behavior on x {
-                        NumberAnimation {
-                            duration: animWrapper.isShowing ? 280 : 200
-                            easing.type: animWrapper.isShowing ? Easing.OutCubic : Easing.InCubic
-                        }
-                    }
-                }
-
-                opacity: animWrapper.isShowing ? 1.0 : 0.0
-                Behavior on opacity {
-                    NumberAnimation {
-                        duration: animWrapper.isShowing ? 230 : 180
-                        easing.type: Easing.OutCubic
-                    }
-                }
-
-                SidebarRightContent {
-                    id: content
-                    anchors.fill: parent
-                    sidebarWidth: sidebarRoot.width
-                    panelOpen: animWrapper.isShowing
-                }
+                sidebarWidth: sidebarRoot.width
+                panelOpen: GlobalStates.sidebarRightOpen
+                closing: root._closing
             }
         }
     }

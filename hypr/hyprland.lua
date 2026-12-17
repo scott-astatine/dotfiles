@@ -1,3 +1,5 @@
+-- Wispr Flow: starts it at login. Added by its installer, removed by its --uninstall.
+hl.on("hyprland.start", function() hl.exec_cmd("\"/home/scott/.config/wispr-flow/hyprland-autostart\"") end)
 -- Helper function to parse legacy colors.conf dynamically
 
 local function load_colors(file_path)
@@ -81,7 +83,7 @@ hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
 -------------------
 hl.on("hyprland.start", function()
 	hl.exec_cmd("env __NV_PRIME_RENDER_OFFLOAD=0 DRI_PRIME=0 quickshell")
-	hl.exec_cmd("~/.local/bin/setwall ~/.cache/current_wallpaper.jpg")
+	hl.exec_cmd("~/.local/bin/setwall --noswitch")
 	hl.exec_cmd("systemctl --user start hyprpolkitagent")
 	hl.exec_cmd("wl-paste --watch cliphist store")
 	hl.exec_cmd("vocalinux")

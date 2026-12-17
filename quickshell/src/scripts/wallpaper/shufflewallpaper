@@ -21,8 +21,8 @@ fi
 
 CACHE_DIR="$HOME/.cache"
 BACKUP_DIR="$HOME/.cache/wallpaper_backups"
-CURRENT_WALL="$CACHE_DIR/current_wallpaper.jpg"
-TEMP_WALL="$CACHE_DIR/temp_wallpaper.jpg"
+TEMP_WALL=$(mktemp "$CACHE_DIR/.shuffle_wallpaper.XXXXXX.jpg")
+trap 'rm -f "$TEMP_WALL" "${TEMP_WALL}.tmp"' EXIT
 
 mkdir -p "$BACKUP_DIR"
 
@@ -32,14 +32,9 @@ if ping -c 1 -W 1 8.8.8.8 >/dev/null 2>&1; then
 
     if python3 "$SCRIPT_DIR/fetch_wallpaper.py" "$TEMP_WALL"; then
         if file "$TEMP_WALL" | grep -qE 'image|bitmap'; then
-            if [ -f "$CURRENT_WALL" ]; then
-                cp "$CURRENT_WALL" "$CACHE_DIR/prev_wallpaper.jpg" 2>/dev/null || true
-                TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-                cp "$CURRENT_WALL" "$BACKUP_DIR/anime_dark_4k_${TIMESTAMP}.jpg"
-                rm -f "$CURRENT_WALL"
-            fi
-            mv "$TEMP_WALL" "$CURRENT_WALL"
-            NEW_WALL="$CURRENT_WALL"
+            TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+            NEW_WALL="$BACKUP_DIR/anime_dark_4k_${TIMESTAMP}.jpg"
+            mv -f "$TEMP_WALL" "$NEW_WALL"
             echo ":: Wallpaper updated successfully."
         else
             echo ":: Download corrupt. Aborting update."
@@ -59,14 +54,7 @@ fi
 if [ "$USE_BACKUP" = true ]; then
     if [ "$(ls -A "$BACKUP_DIR")" ]; then
         echo ":: Rolling the dice on backup directory..."
-        RANDOM_WALL=$(find "$BACKUP_DIR" -type f | shuf -n 1)
-        # Copy the current wallpaper to prev for crossfade transition
-        if [ -f "$CURRENT_WALL" ]; then
-            cp "$CURRENT_WALL" "$CACHE_DIR/prev_wallpaper.jpg" 2>/dev/null || true
-        fi
-        # Copy the backup to the canonical current_wallpaper path
-        cp "$RANDOM_WALL" "$CURRENT_WALL"
-        NEW_WALL="$CURRENT_WALL"
+        NEW_WALL=$(find "$BACKUP_DIR" -type f | shuf -n 1)
     else
         echo ":: No backups found."
         exit 1
@@ -75,15 +63,14 @@ fi
 
 echo ":: Applying Quickshell wallpaper: $NEW_WALL"
 
-# Keep the path consumed by Background.qml in sync with the cache image. The
-# Quickshell config FileView watches this file and reloads the wallpaper path.
+# Keep the path consumed by Background.qml directly in sync with config.json.
 CONFIG_FILE="$HOME/.config/quickshell/config.json"
 if [ -f "$CONFIG_FILE" ]; then
     if ! command -v jq >/dev/null 2>&1; then
         echo ":: jq is required to update the Quickshell wallpaper setting." >&2
         exit 1
     fi
-    if ! jq --arg path "$NEW_WALL" '.background.wallpaperPath = $path' "$CONFIG_FILE" > "$CONFIG_FILE.tmp"; then
+    if ! jq --arg path "$NEW_WALL" '.background.wallpaperPath = $path | .background.thumbnailPath = ""' "$CONFIG_FILE" > "$CONFIG_FILE.tmp"; then
         rm -f "$CONFIG_FILE.tmp"
         echo ":: Could not update the Quickshell wallpaper setting." >&2
         exit 1

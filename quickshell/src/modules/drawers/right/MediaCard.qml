@@ -23,8 +23,19 @@ Item {
     required property var theme
     required property bool sidebarOpen
 
-    readonly property var player: MprisController.activePlayer
-        ?? (Mpris.players.values.length > 0 ? Mpris.players.values[0] : null)
+    // Ignore ghost Electron/Wispr MPRIS handles without an actual trackTitle
+    readonly property var player: {
+        const act = MprisController.activePlayer;
+        if (act && act.trackTitle && act.trackTitle.trim().length > 0) return act;
+        const list = MprisController.players;
+        if (list) {
+            for (let i = 0; i < list.length; i++) {
+                const p = list[i];
+                if (p && p.trackTitle && p.trackTitle.trim().length > 0) return p;
+            }
+        }
+        return null;
+    }
     readonly property bool hasMedia: player !== null
     readonly property bool isPlaying: player?.playbackState === MprisPlaybackState.Playing || player?.isPlaying === true
 

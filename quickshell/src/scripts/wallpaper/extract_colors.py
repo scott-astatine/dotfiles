@@ -1687,8 +1687,6 @@ def main() -> int:
     if not wall_str:
         cfg = read_json_safe(CONFIG_FILE) or {}
         wall_str = ((cfg.get("background") or {}).get("wallpaperPath") or "").strip()
-    if not wall_str:
-        wall_str = str(Path.home() / ".cache/current_wallpaper.jpg")
 
     state = extract_for_wallpaper(wall_str, mode, scheme, accent, args.force)
 

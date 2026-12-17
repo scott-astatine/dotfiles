@@ -257,7 +257,7 @@ Singleton {
                 root._rerunAfterCurrent = true;
                 return;
             }
-            const wall = (Config.options?.background?.wallpaperPath || Directories.defaultWallpaperPath).trim();
+            const wall = (Config.options?.background?.wallpaperPath || "").trim();
             if (!wall) return;
             root._extractSeq += 1;
             const mySeq = root._extractSeq;

@@ -47,9 +47,6 @@ done
 if [[ "$NOSWITCH" -eq 1 && -z "$WALLPAPER" && -f "$CONFIG_FILE" ]] && command -v jq >/dev/null 2>&1; then
     WALLPAPER=$(jq -r '.background.wallpaperPath // empty' "$CONFIG_FILE")
 fi
-if [[ "$NOSWITCH" -eq 1 && -z "$WALLPAPER" ]]; then
-    WALLPAPER="$HOME/.cache/current_wallpaper.jpg"
-fi
 
 if [[ -z "$WALLPAPER" ]]; then
     echo "Usage: $0 [--mode dark|light] [--scheme <type>] [--noswitch] [--force] <path_to_wallpaper>" >&2
@@ -71,9 +68,6 @@ esac
 
 if [[ "$NOSWITCH" -eq 0 ]]; then
     echo ":: Updating wallpaper path to: $WALLPAPER"
-    if [[ -f "$HOME/.cache/current_wallpaper.jpg" ]]; then
-        cp "$HOME/.cache/current_wallpaper.jpg" "$HOME/.cache/prev_wallpaper.jpg" 2>/dev/null || true
-    fi
 
     THUMB_TARGET=""
     if [[ "$IS_VIDEO" -eq 1 ]]; then
@@ -81,21 +75,14 @@ if [[ "$NOSWITCH" -eq 0 ]]; then
             echo "Error: ffmpeg is required for video wallpapers." >&2
             exit 1
         fi
-        THUMB_TMP=$(mktemp "$HOME/.cache/.current_wallpaper_video.XXXXXX.jpg")
+        THUMB_TMP=$(mktemp "$HOME/.cache/.video_wallpaper_thumb.XXXXXX.jpg")
         if ! ffmpeg -y -i "$WALLPAPER" -vframes 1 -q:v 2 "$THUMB_TMP" >/dev/null 2>&1 || [[ ! -s "$THUMB_TMP" ]]; then
             rm -f "$THUMB_TMP"
             echo "Error: Could not extract preview frame from video wallpaper." >&2
             exit 1
         fi
-        THUMB_TARGET="$HOME/.cache/current_wallpaper_video_thumb.jpg"
-        cp "$THUMB_TMP" "$THUMB_TARGET" || { rm -f "$THUMB_TMP"; exit 1; }
-        mv -f "$THUMB_TMP" "$HOME/.cache/current_wallpaper.jpg"
-    elif [[ "$WALLPAPER" != "$(realpath "$HOME/.cache/current_wallpaper.jpg" 2>/dev/null || echo "")" ]]; then
-        if ! cp "$WALLPAPER" "$HOME/.cache/.current_wallpaper.tmp" || ! mv -f "$HOME/.cache/.current_wallpaper.tmp" "$HOME/.cache/current_wallpaper.jpg"; then
-            rm -f "$HOME/.cache/.current_wallpaper.tmp"
-            echo "Error: Could not copy wallpaper to the active cache." >&2
-            exit 1
-        fi
+        THUMB_TARGET="$HOME/.cache/video_wallpaper_thumb.jpg"
+        mv -f "$THUMB_TMP" "$THUMB_TARGET" || { rm -f "$THUMB_TMP"; exit 1; }
     fi
 
     if [[ -f "$CONFIG_FILE" ]]; then

@@ -12,36 +12,73 @@ import Quickshell
 
 /**
  * Redesigned Cyberpunk Command Center Right Sidebar Content:
- * Four independent floating chamfered glass cards separated by transparent gaps:
- *   1. Floating Top Deck (Header + Telemetry Bento)
- *   2. Floating Media Card (+20% height = 200px, auto-hidden when idle)
- *   3. Floating Workspace Card (CAL / TODO / TIMER)
- *   4. Floating Alerts Card (Notifications feed)
+ * Four independent floating chamfered glass cards, each wrapped in SidebarBlockStage:
+ *   - Staggered 3D perspective unfold + smoky dissolve on open/close
+ *   - Lightweight idle Kinetic Signal Sync / RGB Tear glitch bursts when open & un-hovered
  */
 Item {
     id: root
     property int sidebarWidth: Appearance.sizes.sidebarWidth
     property bool panelOpen: true
+    property bool closing: false
     property string settingsQmlPath: Quickshell.shellPath("settings.qml")
 
     property bool audioDialogOpen: false
     property bool audioDialogIsSink: true
     property bool cheatsheetOpen: false
     property int focusedLowerPane: 1 // 0 = WorkspaceCard, 1 = AlertsCard
+    property int _glitchCycleIdx: 0
 
     readonly property bool hasMedia: mediaCard.hasMedia
     readonly property int desiredPanelHeight: hasMedia ? 942 : 632
+    readonly property bool isInteractiveOverlayActive: audioDialogOpen || cheatsheetOpen
+    readonly property bool glitchEligible: panelOpen && !closing && !panelHover.hovered && !isInteractiveOverlayActive
 
     SidebarRightTheme {
         id: theme
     }
 
+    // Track pointer presence across entire sidebar without stealing child mouse/wheel events
+    HoverHandler {
+        id: panelHover
+        onHoveredChanged: {
+            if (hovered) {
+                root.haltAllGlitches();
+            }
+        }
+    }
+
+    function haltAllGlitches() {
+        stageTop.stopGlitch();
+        stageMedia.stopGlitch();
+        stageWorkspace.stopGlitch();
+        stageAlerts.stopGlitch();
+    }
+
+    // Periodic ambient RGB tear + scanline sync across blocks strictly while un-hovered
+    Timer {
+        id: idleGlitchTimer
+        interval: 2100
+        repeat: true
+        running: root.glitchEligible
+        onTriggered: {
+            const candidates = root.hasMedia
+                ? [stageTop, stageMedia, stageWorkspace, stageAlerts]
+                : [stageTop, stageWorkspace, stageAlerts];
+            const idx = root._glitchCycleIdx % candidates.length;
+            root._glitchCycleIdx = (root._glitchCycleIdx + 1) % 1000;
+            candidates[idx].triggerGlitch(1.0 + Math.random() * 40.0);
+        }
+    }
+
     function openAudioDialog(isSink) {
+        haltAllGlitches();
         audioDialogIsSink = isSink;
         audioDialogOpen = true;
     }
 
     function openConnectivity(tab) {
+        haltAllGlitches();
         GlobalStates.sidebarRightOpen = false;
         if (tab === "bluetooth") {
             GlobalStates.wifiPopupOpen = false;
@@ -66,6 +103,7 @@ Item {
                 root.cheatsheetOpen = false;
                 Qt.callLater(() => root.ensureFocus());
             } else {
+                root.haltAllGlitches();
                 root.audioDialogOpen = false;
                 root.cheatsheetOpen = false;
             }
@@ -192,59 +230,86 @@ Item {
             spacing: 0
 
             // =================================================================
-            // FLOATING CARD #1: TOP HEADER + TELEMETRY BENTO GRID
+            // BLOCK #1: FLOATING TOP HEADER + TELEMETRY BENTO GRID
             // =================================================================
-            ChamferedFrame {
-                id: topDeckFrame
+            SidebarBlockStage {
+                id: stageTop
                 Layout.fillWidth: true
                 Layout.preferredHeight: 276
                 Layout.maximumHeight: 280
                 theme: theme
-                chamfer: 16
-                borderWidth: 1.4
+                panelOpen: root.panelOpen
+                closing: root.closing
+                openDelayMs: 0
+                closeDelayMs: 135
+                tiltYDeg: 22
+                tiltXDeg: 8
 
-                ColumnLayout {
+                ChamferedFrame {
+                    id: topDeckFrame
                     anchors.fill: parent
-                    anchors.leftMargin: 16
-                    anchors.rightMargin: 16
-                    anchors.topMargin: 13
-                    anchors.bottomMargin: 14
-                    spacing: 10
+                    theme: theme
+                    chamfer: 16
+                    borderWidth: 1.4
 
-                    SidebarHeader {
-                        Layout.fillWidth: true
-                        theme: theme
-                        settingsQmlPath: root.settingsQmlPath
-                        cheatsheetOpen: root.cheatsheetOpen
-                        onRequestClose: GlobalStates.sidebarRightOpen = false
-                        onToggleCheatsheet: root.cheatsheetOpen = !root.cheatsheetOpen
-                    }
+                    ColumnLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 16
+                        anchors.rightMargin: 16
+                        anchors.topMargin: 13
+                        anchors.bottomMargin: 14
+                        spacing: 10
 
-                    TelemetryGrid {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: false
-                        theme: theme
-                        panelActive: root.panelOpen
-                        onOpenConnectivity: (tab) => root.openConnectivity(tab)
-                        onOpenAudioDialog: (isSink) => root.openAudioDialog(isSink)
+                        SidebarHeader {
+                            Layout.fillWidth: true
+                            theme: theme
+                            settingsQmlPath: root.settingsQmlPath
+                            cheatsheetOpen: root.cheatsheetOpen
+                            onRequestClose: GlobalStates.sidebarRightOpen = false
+                            onToggleCheatsheet: root.cheatsheetOpen = !root.cheatsheetOpen
+                        }
+
+                        TelemetryGrid {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: false
+                            theme: theme
+                            panelActive: root.panelOpen && !root.closing
+                            onOpenConnectivity: (tab) => root.openConnectivity(tab)
+                            onOpenAudioDialog: (isSink) => root.openAudioDialog(isSink)
+                        }
                     }
                 }
             }
 
             // =================================================================
-            // FLOATING CARD #2: AUTO-HIDING MEDIA PLAYER (+20% HEIGHT)
+            // BLOCK #2: FLOATING AUTO-HIDING MEDIA PLAYER (300px)
             // =================================================================
-            MediaCard {
-                id: mediaCard
+            SidebarBlockStage {
+                id: stageMedia
                 Layout.fillWidth: true
                 Layout.fillHeight: false
-                Layout.topMargin: hasMedia ? 10 : 0
+                Layout.topMargin: mediaCard.hasMedia ? 10 : 0
+                Layout.preferredHeight: mediaCard.hasMedia ? 300 : 0
+                Layout.maximumHeight: mediaCard.hasMedia ? 300 : 0
+                visible: mediaCard.hasMedia || opacity > 0.01
                 theme: theme
-                sidebarOpen: root.panelOpen
+                panelOpen: root.panelOpen
+                closing: root.closing
+                openDelayMs: 55
+                closeDelayMs: 90
+                tiltYDeg: 26
+                tiltXDeg: 4
+
+                MediaCard {
+                    id: mediaCard
+                    anchors.fill: parent
+                    theme: theme
+                    sidebarOpen: root.panelOpen && !root.closing
+                }
             }
 
             // =================================================================
-            // FLOATING CARDS #3 & #4: LOWER SPLIT WORKSPACE & ALERTS
+            // BLOCKS #3 & #4: FLOATING WORKSPACE & ALERTS SPLIT ROW
             // =================================================================
             RowLayout {
                 Layout.fillWidth: true
@@ -253,22 +318,46 @@ Item {
                 Layout.minimumHeight: 300
                 spacing: 10
 
-                WorkspaceCard {
-                    id: workspaceCard
+                SidebarBlockStage {
+                    id: stageWorkspace
                     Layout.fillHeight: true
                     Layout.fillWidth: true
                     Layout.preferredWidth: 46
                     theme: theme
-                    focusedPane: root.focusedLowerPane === 0
+                    panelOpen: root.panelOpen
+                    closing: root.closing
+                    openDelayMs: 105
+                    closeDelayMs: 45
+                    tiltYDeg: 28
+                    tiltXDeg: -6
+
+                    WorkspaceCard {
+                        id: workspaceCard
+                        anchors.fill: parent
+                        theme: theme
+                        focusedPane: root.focusedLowerPane === 0
+                    }
                 }
 
-                AlertsCard {
-                    id: alertsCard
+                SidebarBlockStage {
+                    id: stageAlerts
                     Layout.fillHeight: true
                     Layout.fillWidth: true
                     Layout.preferredWidth: 54
                     theme: theme
-                    focusedPane: root.focusedLowerPane === 1
+                    panelOpen: root.panelOpen
+                    closing: root.closing
+                    openDelayMs: 155
+                    closeDelayMs: 0
+                    tiltYDeg: 30
+                    tiltXDeg: -8
+
+                    AlertsCard {
+                        id: alertsCard
+                        anchors.fill: parent
+                        theme: theme
+                        focusedPane: root.focusedLowerPane === 1
+                    }
                 }
             }
         }

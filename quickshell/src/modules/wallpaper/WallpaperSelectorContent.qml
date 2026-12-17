@@ -17,10 +17,17 @@ Item {
     signal closed()
 
     // Independent filtering dimensions (Source x Category x Search)
-    property string sourceFilter: "all"       // "all" | "random" | "custom"
+    property string sourceFilter: "all"       // "all" (IMAGES) | "videos" | "random" | "custom"
     property string categoryFilter: "all"     // "all" | "anime" | "nature" | "architecture" | "cyberpunk" | "abstract" | "minimal"
     property string searchQuery: ""
     property int randomSeed: 1
+
+    readonly property var sourceSpecs: [
+        { id: "all", icon: "image", label: "IMAGES" },
+        { id: "videos", icon: "movie", label: "VIDEOS" },
+        { id: "random", icon: "shuffle", label: "RANDOM" },
+        { id: "custom", icon: "folder", label: "CUSTOM" }
+    ]
 
     readonly property var categorySpecs: [
         { id: "all", label: "ALL" },
@@ -89,16 +96,28 @@ Item {
     }
 
     function rebuildFiltered(preserveSelectedId, jumpRandom) {
-        const raw = Wallpapers.catalogItems || [];
+        const isRandomSrc = (sourceFilter === "random");
+        const catalogRaw = Wallpapers.catalogItems || [];
+        if (!root._initialPositioned && sourceFilter === "all" && Wallpapers.committedWallpaperPath) {
+            const committedItem = catalogRaw.find(x => x && x.path === Wallpapers.committedWallpaperPath);
+            if (committedItem && committedItem.isVideo) {
+                sourceFilter = "videos";
+            }
+        }
         const needle = searchQuery.trim().toLowerCase();
         const cat = categoryFilter;
         const src = sourceFilter;
+        const raw = (src === "random") ? (Wallpapers.randomOnlineItems || []) : catalogRaw;
         const prevId = preserveSelectedId !== undefined ? preserveSelectedId : (selectedItem?.id || "");
 
         const next = [];
         for (let i = 0; i < raw.length; i++) {
             const it = raw[i];
             if (!it) continue;
+            const isVid = Boolean(it.isVideo);
+            if (src === "all" && isVid) continue;
+            if (src === "videos" && !isVid) continue;
+            if (src === "random" && isVid) continue;
             if (src === "custom") {
                 const srcs = it.sources || [];
                 if (srcs.indexOf("custom") === -1) continue;
@@ -111,17 +130,6 @@ Item {
             next.push(it);
         }
 
-        if (src === "random" && next.length > 1) {
-            let s = (root.randomSeed || 1) >>> 0;
-            for (let i = next.length - 1; i > 0; i--) {
-                s = (Math.imul(1664525, s) + 1013904223) >>> 0;
-                const j = s % (i + 1);
-                const tmp = next[i];
-                next[i] = next[j];
-                next[j] = tmp;
-            }
-        }
-
         let targetIdx = 0;
         if (jumpRandom && next.length > 0) {
             targetIdx = Math.floor(Math.random() * next.length);
@@ -131,7 +139,7 @@ Item {
         } else if (prevId) {
             const found = next.findIndex(x => x.id === prevId);
             if (found >= 0) targetIdx = found;
-        } else if (!root._initialPositioned) {
+        } else if (!root._initialPositioned && !isRandomSrc) {
             const activeIdx = next.findIndex(x => x.path === Wallpapers.committedWallpaperPath);
             if (activeIdx >= 0) targetIdx = activeIdx;
             root._initialPositioned = true;
@@ -183,12 +191,28 @@ Item {
         }
     }
 
-    function triggerRandomSelection() {
-        randomSeed = (randomSeed + 1) % 1000000 + 1;
-        if (sourceFilter !== "random") {
-            sourceFilter = "random";
+    function activateRandomTab(forceFetch = false) {
+        sourceFilter = "random";
+        const count = (Wallpapers.randomOnlineItems?.length ?? 0);
+        if (forceFetch || (count === 0 && !Wallpapers.randomFetching)) {
+            Wallpapers.fetchOnlineRandom(false);
         }
-        rebuildFiltered(undefined, true);
+        rebuildFiltered("", false);
+    }
+
+    function cycleSourceTab(delta) {
+        const specs = root.sourceSpecs;
+        if (!specs || specs.length === 0) return;
+        let idx = specs.findIndex(s => s.id === root.sourceFilter);
+        if (idx < 0) idx = 0;
+        const nextIdx = (idx + delta + specs.length) % specs.length;
+        const nextId = specs[nextIdx].id;
+        if (nextId === "random") {
+            activateRandomTab(false);
+        } else {
+            sourceFilter = nextId;
+            rebuildFiltered("", false);
+        }
     }
 
     function addCustomDir(rawDir) {
@@ -259,7 +283,14 @@ Item {
     Connections {
         target: Wallpapers
         function onCatalogUpdated() {
-            root.rebuildFiltered(root.selectedItem?.id, false);
+            if (root.sourceFilter !== "random") {
+                root.rebuildFiltered(root.selectedItem?.id, false);
+            }
+        }
+        function onRandomOnlineUpdated() {
+            if (root.sourceFilter === "random") {
+                root.rebuildFiltered(root.selectedItem?.id, false);
+            }
         }
         function onThumbnailUpdated(itemId, t320, t960) {
             thumbBatchTimer.restart();
@@ -374,6 +405,20 @@ Item {
         }
     }
 
+    Keys.onTabPressed: event => {
+        if (folderPopoverOpen) return;
+        if (searchInput.activeFocus) root.forceActiveFocus();
+        cycleSourceTab((event.modifiers & Qt.ShiftModifier) ? -1 : 1);
+        event.accepted = true;
+    }
+
+    Keys.onBacktabPressed: event => {
+        if (folderPopoverOpen) return;
+        if (searchInput.activeFocus) root.forceActiveFocus();
+        cycleSourceTab(-1);
+        event.accepted = true;
+    }
+
     Keys.onPressed: event => {
         const key = event.key;
         const text = event.text || "";
@@ -433,11 +478,12 @@ Item {
         } else if (text === "/") {
             searchInput.forceActiveFocus();
             event.accepted = true;
-        } else if (!ctrl && text === "r") {
-            triggerRandomSelection();
+        } else if (!ctrl && (text === "r" || text === "R")) {
+            activateRandomTab(true);
             event.accepted = true;
-        } else if (!ctrl && text === "R") {
-            Wallpapers.shuffle();
+        } else if (key === Qt.Key_Tab || key === Qt.Key_Backtab) {
+            const reverse = key === Qt.Key_Backtab || Boolean(event.modifiers & Qt.ShiftModifier);
+            cycleSourceTab(reverse ? -1 : 1);
             event.accepted = true;
         } else if (!ctrl && text >= "1" && text <= "7") {
             const cIdx = parseInt(text, 10) - 1;
@@ -576,6 +622,18 @@ Item {
                                     selectionColor: Appearance.semantic.selectionBg
                                     selectedTextColor: Appearance.semantic.selectionFg
                                     clip: true
+                                    Keys.onTabPressed: event => {
+                                        if (root.folderPopoverOpen) return;
+                                        root.forceActiveFocus();
+                                        root.cycleSourceTab((event.modifiers & Qt.ShiftModifier) ? -1 : 1);
+                                        event.accepted = true;
+                                    }
+                                    Keys.onBacktabPressed: event => {
+                                        if (root.folderPopoverOpen) return;
+                                        root.forceActiveFocus();
+                                        root.cycleSourceTab(-1);
+                                        event.accepted = true;
+                                    }
                                     onTextChanged: {
                                         if (root.searchQuery !== text) {
                                             root.searchQuery = text;
@@ -640,7 +698,7 @@ Item {
                         }
                     }
 
-                    // Compact Online Random Hunt trigger (R)
+                    // Compact Online Random Hunt trigger (r)
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 36
@@ -648,19 +706,26 @@ Item {
                         radius: 18
                         color: huntMouse.containsMouse ? Appearance.semantic.hoverBg : Appearance.glass.inputBg
                         border.width: 1
-                        border.color: huntMouse.containsMouse ? Appearance.semantic.secondary : Appearance.glass.divider
-                        opacity: huntMouse.containsMouse ? 1.0 : 0.78
+                        border.color: (huntMouse.containsMouse || Wallpapers.randomFetching) ? Appearance.semantic.secondary : Appearance.glass.divider
+                        opacity: (huntMouse.containsMouse || Wallpapers.randomFetching) ? 1.0 : 0.78
 
                         MaterialSymbol {
                             anchors.centerIn: parent
                             text: "travel_explore"
                             iconSize: 17
-                            color: huntMouse.containsMouse ? Appearance.semantic.secondary : Appearance.semantic.textSecondary
+                            color: (huntMouse.containsMouse || Wallpapers.randomFetching) ? Appearance.semantic.secondary : Appearance.semantic.textSecondary
+                            RotationAnimation on rotation {
+                                running: Wallpapers.randomFetching
+                                from: 0
+                                to: 360
+                                duration: 1100
+                                loops: Animation.Infinite
+                            }
                         }
 
                         StyledToolTip {
                             extraVisibleCondition: huntMouse.containsMouse
-                            text: "Hunt Random Online Wallpaper (R)"
+                            text: "Hunt Online Anime Wallpapers (r)"
                         }
 
                         MouseArea {
@@ -669,7 +734,7 @@ Item {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                Wallpapers.shuffle();
+                                root.activateRandomTab(true);
                                 root.forceActiveFocus();
                             }
                         }
@@ -883,7 +948,7 @@ Item {
 
                         MaterialSymbol {
                             Layout.alignment: Qt.AlignHCenter
-                            text: Wallpapers.catalogLoading ? "hourglass_empty" : "wallpaper"
+                            text: ((Wallpapers.catalogLoading && root.sourceFilter !== "random") || (root.sourceFilter === "random" && Wallpapers.randomFetching)) ? "hourglass_empty" : "wallpaper"
                             iconSize: 36
                             color: Appearance.semantic.primary
                         }
@@ -894,14 +959,53 @@ Item {
                             horizontalAlignment: Text.AlignHCenter
                             wrapMode: Text.WordWrap
                             text: {
+                                if (root.sourceFilter === "random") {
+                                    if (Wallpapers.randomFetching) return "Fetching random retro anime wallpapers from Wallhaven & Konachan…";
+                                    if (Wallpapers.randomFetchError) return Wallpapers.randomFetchError;
+                                    if ((Wallpapers.randomOnlineItems?.length ?? 0) > 0) return "No online random wallpapers match the current filters.";
+                                    return "Press r or click Hunt to pull random dark anime wallpapers from the web.";
+                                }
                                 if (Wallpapers.catalogLoading) return "Scanning wallpaper collection…";
                                 if (root.sourceFilter === "custom" && (Config.options.wallpaperSelector?.customDirs?.length ?? 0) === 0)
                                     return "No custom folders added yet. Click the folder icon below to add a custom wallpaper directory.";
+                                if (root.sourceFilter === "videos")
+                                    return (root.categoryFilter !== "all" || root.searchQuery.length > 0)
+                                        ? "No video wallpapers match the current filters."
+                                        : "No video wallpapers found.";
                                 if (Wallpapers.catalogError) return Wallpapers.catalogError;
                                 return "No wallpapers match the current filters.";
                             }
                             font.pixelSize: 13
                             color: Appearance.semantic.textSecondary
+                        }
+
+                        Rectangle {
+                            visible: root.sourceFilter === "random" && !Wallpapers.randomFetching
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.preferredHeight: 32
+                            Layout.preferredWidth: retryRandomLbl.implicitWidth + 24
+                            radius: 16
+                            color: Appearance.semantic.selectionBg
+                            border.width: 1
+                            border.color: Appearance.semantic.primary
+
+                            StyledText {
+                                id: retryRandomLbl
+                                anchors.centerIn: parent
+                                text: "Fetch Online Wallpapers (r)"
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                                color: Appearance.semantic.selectionFg
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.activateRandomTab(true);
+                                    root.forceActiveFocus();
+                                }
+                            }
                         }
 
                         Rectangle {
@@ -1513,26 +1617,27 @@ Item {
                     }
                 }
 
-                // Error toast line when preview or apply fails
+                // Error toast line when preview, apply, or web random fetch fails
                 StyledText {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    visible: Wallpapers.applyError !== "" || Wallpapers.previewError !== ""
-                    text: Wallpapers.applyError || Wallpapers.previewError
+                    visible: Wallpapers.applyError !== "" || Wallpapers.previewError !== "" || (root.sourceFilter === "random" && Wallpapers.randomFetchError !== "")
+                    text: Wallpapers.applyError || Wallpapers.previewError || Wallpapers.randomFetchError
                     font.family: Appearance.font.family.monospace
                     font.pixelSize: 11
                     color: Appearance.semantic.error
                 }
             }
 
-            // 5. SYMMETRIC BOTTOM DOCK ([ALL | RANDOM | CUSTOM] <-> [📁] [✓ APPLY WALLPAPER])
+            // 5. SYMMETRIC BOTTOM DOCK ([IMAGES | VIDEOS | RANDOM | CUSTOM] <-> [📁] [✓ APPLY WALLPAPER])
             Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 46
                 opacity: root.hudSlide
                 transform: Translate { y: (1.0 - root.hudSlide) * 28 }
 
-                // Left 3-Tab Segmented Dock
+                // Left 4-Tab Segmented Dock
                 Rectangle {
+                    id: sourceDock
                     anchors {
                         left: parent.left
                         verticalCenter: parent.verticalCenter
@@ -1556,11 +1661,7 @@ Item {
                         spacing: 4
 
                         Repeater {
-                            model: [
-                                { id: "all", icon: "grid_view", label: "ALL" },
-                                { id: "random", icon: "shuffle", label: "RANDOM" },
-                                { id: "custom", icon: "folder", label: "CUSTOM" }
-                            ]
+                            model: root.sourceSpecs
 
                             delegate: Rectangle {
                                 id: srcTab
@@ -1615,7 +1716,7 @@ Item {
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
                                         if (srcTab.modelData.id === "random") {
-                                            root.triggerRandomSelection();
+                                            root.activateRandomTab(false);
                                         } else {
                                             root.sourceFilter = srcTab.modelData.id;
                                             root.rebuildFiltered("", false);

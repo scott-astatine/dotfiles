@@ -177,10 +177,6 @@ if [[ ! -e "$HOME/.tmux-colors.conf" ]]; then
 fi
 
 mkdir -p -- "$HOME/.cache"
-if [[ ! -e "$HOME/.cache/current_wallpaper.jpg" ]]; then
-    magick "$DOTFILES_DIR/quickshell/assets/images/default_wallpaper.png" \
-        -quality 90 "$HOME/.cache/current_wallpaper.jpg"
-fi
 
 mkdir -p -- "$HOME/.local/share"
 python -m venv --system-site-packages "$HOME/.local/share/quickshell-venv"

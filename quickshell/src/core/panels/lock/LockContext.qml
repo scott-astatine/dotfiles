@@ -1,7 +1,6 @@
 import "../../../services"
 import "../../../components"
 import "../.."
-import "../.."
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -16,10 +15,11 @@ Scope {
     signal unlocked(targetAction: var)
     signal failed()
 
-    // These properties are in the context and not individual lock surfaces
-    // so all surfaces can share the same state.
+    // Shared across all WlSessionLockSurface instances (laptop + 4K monitors)
     property string currentText: ""
     property bool unlockInProgress: false
+    property bool unlockingTransition: false
+    property bool _unlockCompleted: false
     property bool showFailure: false
     property bool fingerprintsConfigured: false
     property var targetAction: LockContext.ActionEnum.Unlock
@@ -38,17 +38,39 @@ Scope {
     }
 
     function reset() {
+        unlockTransitionTimer.stop();
         root.resetTargetAction();
         root.clearText();
         root.unlockInProgress = false;
+        root.unlockingTransition = false;
+        root._unlockCompleted = false;
+        root.showFailure = false;
+        GlobalStates.screenUnlockFailed = false;
         stopFingerPam();
+    }
+
+    function finishUnlock() {
+        if (root._unlockCompleted) return;
+        root._unlockCompleted = true;
+        unlockTransitionTimer.stop();
+        root.unlockingTransition = false;
+        root.unlocked(root.targetAction);
+    }
+
+    Timer {
+        id: unlockTransitionTimer
+        interval: 560
+        repeat: false
+        onTriggered: root.finishUnlock()
     }
 
     Timer {
         id: passwordClearTimer
         interval: 10000
         onTriggered: {
-            root.reset();
+            if (!root.unlockingTransition && !root.unlockInProgress) {
+                root.reset();
+            }
         }
     }
 
@@ -62,6 +84,7 @@ Scope {
     }
 
     function tryUnlock(alsoInhibitIdle = false) {
+        if (root.unlockInProgress || root.unlockingTransition) return;
         root.alsoInhibitIdle = alsoInhibitIdle;
         root.unlockInProgress = true;
         pam.start();
@@ -80,27 +103,30 @@ Scope {
             root.fingerprintsConfigured = false;
         }
     }
-    
+
     PamContext {
         id: pam
+        config: "vlock"
 
-        // pam_unix will ask for a response for the password prompt
         onPamMessage: {
             if (this.responseRequired) {
                 this.respond(root.currentText);
             }
         }
 
-        // pam_unix won't send any important messages so all we need is the completion status.
         onCompleted: result => {
             if (result == PamResult.Success) {
-                root.unlocked(root.targetAction);
-                stopFingerPam();
+                root.stopFingerPam();
+                root.unlockInProgress = false;
+                root.unlockingTransition = true;
+                unlockTransitionTimer.restart();
             } else {
                 root.clearText();
                 root.unlockInProgress = false;
                 GlobalStates.screenUnlockFailed = true;
                 root.showFailure = true;
+                root.failed();
+                root.shouldReFocus();
             }
         }
     }

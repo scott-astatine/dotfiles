@@ -26,8 +26,6 @@ Singleton {
     property string scriptPath: Quickshell.shellPath("src/scripts")
     property string homePath: FileUtils.trimFileProtocol(Directories.home).replace(/\/$/, "")
     readonly property string privateTempRoot: FileUtils.trimFileProtocol(StandardPaths.standardLocations(StandardPaths.RuntimeLocation)[0] || Directories.cache)
-    property string defaultWallpaperPath: `${Directories.homePath}/.cache/current_wallpaper.jpg`
-    property string previousWallpaperPath: `${Directories.homePath}/.cache/prev_wallpaper.jpg`
     property string favicons: FileUtils.trimFileProtocol(`${Directories.cache}/media/favicons`)
     property string coverArt: FileUtils.trimFileProtocol(`${Directories.cache}/media/coverart`)
     property string tempImages: `${Directories.privateTempRoot}/quickshell/media/images`
@@ -48,6 +46,7 @@ Singleton {
     property string screenshotTemp: `${Directories.privateTempRoot}/quickshell/media/screenshot`
     property string wallpaperSwitchScriptPath: FileUtils.trimFileProtocol(`${Directories.shellConfig}/src/scripts/wallpaper/setwallpaper.sh`)
     property string wallpaperShuffleScriptPath: FileUtils.trimFileProtocol(`${Directories.shellConfig}/src/scripts/wallpaper/shufflewallpaper`)
+    property string wallpaperFetchScriptPath: FileUtils.trimFileProtocol(`${Directories.shellConfig}/src/scripts/wallpaper/fetch_wallpaper.py`)
     property string wallpaperSetScriptPath: FileUtils.trimFileProtocol(`${Directories.shellConfig}/src/scripts/wallpaper/setwallpaper.sh`)
     property string wallpaperExtractColorsScriptPath: FileUtils.trimFileProtocol(`${Directories.shellConfig}/src/scripts/wallpaper/extract_colors.py`)
     property string defaultAiPrompts: Quickshell.shellPath("defaults/ai/prompts")

@@ -42,8 +42,14 @@ Singleton {
     property var _inFlightThumbIds: ({})
     property var _thumbQueue: []
 
+    // Online Random tab state (strictly isolated web-fetched retro anime images)
+    property var randomOnlineItems: []
+    property bool randomFetching: false
+    property string randomFetchError: ""
+    property int _randomFetchSeq: 0
+
     // Committed desktop state (mirrored read-only from Config; preview never modifies this)
-    readonly property string committedWallpaperPath: (Config.options?.background?.wallpaperPath || Directories.defaultWallpaperPath).trim()
+    readonly property string committedWallpaperPath: (Config.options?.background?.wallpaperPath || "").trim()
 
     // Strict isolated preview state
     property bool previewActive: false
@@ -72,6 +78,7 @@ Singleton {
     signal changed()
     signal applied(string path)
     signal catalogUpdated()
+    signal randomOnlineUpdated()
     signal thumbnailUpdated(string itemId, string thumb320, string thumb960)
     signal thumbnailGenerated(directory: string)
     signal thumbnailGeneratedFile(filePath: string)
@@ -256,6 +263,29 @@ Singleton {
 
     function shuffle() {
         Quickshell.execDetached([Directories.wallpaperShuffleScriptPath]);
+    }
+
+    function fetchOnlineRandom(append = false) {
+        root._randomFetchSeq += 1;
+        const mySeq = root._randomFetchSeq;
+        if (randomFetchProc.running) {
+            randomFetchProc.running = false;
+        }
+        if (!append) {
+            root.randomOnlineItems = [];
+        }
+        root.randomFetchError = "";
+        root.randomFetching = true;
+        randomFetchProc.seq = mySeq;
+        randomFetchProc.receivedCount = 0;
+        randomFetchProc.lastError = "";
+        randomFetchProc.command = [
+            "python3", "-B",
+            Directories.wallpaperFetchScriptPath,
+            "--batch-dir", `${Directories.homePath}/.cache/wallpaper_picker_random`,
+            "--count", "6"
+        ];
+        randomFetchProc.running = true;
     }
 
     function select(filePath, darkMode = true) {
@@ -540,6 +570,51 @@ Singleton {
         }
         onExited: (exitCode, exitStatus) => {
             root._drainThumbQueue();
+        }
+    }
+
+    Process {
+        id: randomFetchProc
+        property int seq: 0
+        property int receivedCount: 0
+        property string lastError: ""
+        stdout: SplitParser {
+            onRead: line => {
+                if (randomFetchProc.seq !== root._randomFetchSeq) return;
+                if (!line || !line.trim()) return;
+                try {
+                    const msg = JSON.parse(line);
+                    if (msg && msg.ok && msg.item) {
+                        const it = msg.item;
+                        const list = root.randomOnlineItems ? root.randomOnlineItems.slice() : [];
+                        if (list.findIndex(x => x && x.id === it.id) === -1) {
+                            list.push(it);
+                            root.randomOnlineItems = list;
+                            randomFetchProc.receivedCount += 1;
+                            root.requestThumbnails([it]);
+                            root.randomOnlineUpdated();
+                        }
+                    } else if (msg && msg.error) {
+                        randomFetchProc.lastError = String(msg.error);
+                    }
+                } catch (e) {}
+            }
+        }
+        stderr: StdioCollector {
+            onStreamFinished: {
+                const txt = text.trim();
+                if (txt && !randomFetchProc.lastError) {
+                    randomFetchProc.lastError = txt.split("\n").pop() || "";
+                }
+            }
+        }
+        onExited: (exitCode, exitStatus) => {
+            if (randomFetchProc.seq !== root._randomFetchSeq) return;
+            root.randomFetching = false;
+            if (exitCode !== 0 && randomFetchProc.receivedCount === 0 && (root.randomOnlineItems?.length ?? 0) === 0) {
+                root.randomFetchError = randomFetchProc.lastError || "Could not fetch online anime wallpapers (check network connection).";
+            }
+            root.randomOnlineUpdated();
         }
     }
 

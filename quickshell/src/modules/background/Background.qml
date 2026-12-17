@@ -42,7 +42,7 @@ Variants {
         property int workspaceChunkSize: Config?.options.bar.workspaces.shown ?? 10
         property int totalWorkspaces: Math.ceil(lastWorkspaceId / workspaceChunkSize) * workspaceChunkSize
         // Wallpaper (committed Config + non-mutating live preview override)
-        readonly property string committedWallpaperPath: Config.options.background.wallpaperPath || Directories.defaultWallpaperPath
+        readonly property string committedWallpaperPath: Config.options.background.wallpaperPath || ""
         readonly property string activeRawPath: (Wallpapers.previewActive && Wallpapers.previewWallpaperPath) ? Wallpapers.previewWallpaperPath : committedWallpaperPath
         property bool wallpaperIsVideo: activeRawPath.endsWith(".mp4") || activeRawPath.endsWith(".webm") || activeRawPath.endsWith(".mkv") || activeRawPath.endsWith(".avi") || activeRawPath.endsWith(".mov")
         readonly property bool committedIsVideo: committedWallpaperPath.endsWith(".mp4") || committedWallpaperPath.endsWith(".webm") || committedWallpaperPath.endsWith(".mkv") || committedWallpaperPath.endsWith(".avi") || committedWallpaperPath.endsWith(".mov")
@@ -51,7 +51,7 @@ Variants {
             || (!Wallpapers.previewActive && bgRoot.committedIsVideo && Wallpapers.activeVideoPlaying)
         )
         property string wallpaperPath: wallpaperIsVideo
-            ? ((Wallpapers.previewActive && Wallpapers.previewThumbnailPath) ? Wallpapers.previewThumbnailPath : (Config.options.background.thumbnailPath || Directories.defaultWallpaperPath))
+            ? ((Wallpapers.previewActive && Wallpapers.previewThumbnailPath) ? Wallpapers.previewThumbnailPath : (Config.options.background.thumbnailPath || ""))
             : activeRawPath
         property string lastRenderedSource: ""
         property bool wallpaperSafetyTriggered: {
@@ -121,6 +121,7 @@ Variants {
 
         // Wallpaper zoom scale
         function updateZoomScale() {
+            if (!bgRoot.wallpaperPath) return;
             getWallpaperSizeProc.path = bgRoot.wallpaperPath;
             getWallpaperSizeProc.running = true;
         }
@@ -146,8 +147,8 @@ Variants {
         property string activeWallpaperSource: bgRoot.wallpaperSafetyTriggered ? "" : (bgRoot.wallpaperPath ? (bgRoot.wallpaperPath.startsWith("file://") ? `${bgRoot.wallpaperPath}?v=${bgRoot.reloadToken}` : `file://${bgRoot.wallpaperPath}?v=${bgRoot.reloadToken}`) : "")
 
         onActiveWallpaperSourceChanged: {
-            prevWallpaper.source = bgRoot.lastRenderedSource || `file://${Directories.previousWallpaperPath}?v=${bgRoot.reloadToken}`;
-            prevWallpaper.opacity = 1.0;
+            prevWallpaper.source = bgRoot.lastRenderedSource || "";
+            prevWallpaper.opacity = bgRoot.lastRenderedSource ? 1.0 : 0.0;
             wallpaper.scale = 1.06;
             wallpaper.opacity = 0;
             wallpaper.source = activeWallpaperSource;
@@ -160,12 +161,12 @@ Variants {
             // Previous Wallpaper layer for crossfade
             Image {
                 id: prevWallpaper
-                visible: opacity > 0 && !blurLoader.active && !bgRoot.videoPlayingUnderneath
+                visible: opacity > 0 && String(source) !== "" && !blurLoader.active && !bgRoot.videoPlayingUnderneath
                 opacity: 0
                 cache: false
                 smooth: true
                 fillMode: Image.PreserveAspectCrop
-                source: `file://${Directories.previousWallpaperPath}?v=${bgRoot.reloadToken}`
+                source: ""
                 x: wallpaper.x
                 y: wallpaper.y
                 width: wallpaper.width

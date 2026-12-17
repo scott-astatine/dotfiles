@@ -20,7 +20,7 @@ import "../modules/screenTranslator"
 import "../modules/sessionScreen"
 import "../modules/drawers/right"
 import "../modules/overlay"
-import "../modules/dialogs"
+import "../modules/connectivity"
 import "../modules/themeInspector"
 import "../modules/wallpaper"
 import "../modules/fileExplorer"
@@ -47,7 +47,7 @@ Scope {
     ScreenTranslator {}
     SessionScreen {}
     SidebarRight {}
-    StandaloneDialogs {}
+    ConnectivityPanel {}
     ThemeInspector {}
     WallpaperSelector {}
 }

@@ -11,9 +11,12 @@ import Quickshell.Hyprland
 Scope {
     id: root
 
+    property bool _explorerActive: GlobalStates.fileExplorerOpen
+    property bool _dismissingState: false
+
     Loader {
         id: fileExplorerLoader
-        active: GlobalStates.fileExplorerOpen
+        active: root._explorerActive
 
         sourceComponent: PanelWindow {
             id: panelWindow
@@ -23,7 +26,7 @@ Scope {
             exclusiveZone: 0
             WlrLayershell.namespace: "quickshell:fileExplorer"
             WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+            WlrLayershell.keyboardFocus: root._dismissingState ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
             color: "transparent"
 
             // Centered floating window (larger default + persistent Ctrl+=/- resizing)
@@ -37,24 +40,72 @@ Scope {
                 item: content
             }
 
-            Component.onCompleted: {
-                GlobalFocusGrab.addDismissable(panelWindow);
+            function syncFocusGrab() {
+                if (root._dismissingState) {
+                    GlobalFocusGrab.removeDismissable(panelWindow);
+                } else {
+                    GlobalFocusGrab.addDismissable(panelWindow);
+                }
             }
-            Component.onDestruction: {
-                GlobalFocusGrab.removeDismissable(panelWindow);
+
+            readonly property alias isDismissing: content.isDismissing
+            function dismiss() { content.dismiss(); }
+            function reopen() { content.reopen(); }
+
+            Component.onCompleted: syncFocusGrab()
+            Component.onDestruction: GlobalFocusGrab.removeDismissable(panelWindow)
+
+            Connections {
+                target: root
+                function on_DismissingStateChanged() {
+                    panelWindow.syncFocusGrab();
+                }
             }
 
             Connections {
                 target: GlobalFocusGrab
                 function onDismissed() {
-                    content.dismiss();
+                    if (!root._dismissingState) {
+                        content.dismiss();
+                    }
                 }
             }
 
             FileExplorerContent {
                 id: content
                 anchors.fill: parent
-                onClosed: GlobalStates.fileExplorerOpen = false
+                onDismissStarted: root._dismissingState = true
+                onClosed: {
+                    root._dismissingState = false;
+                    root._explorerActive = false;
+                    if (GlobalStates.fileExplorerOpen) {
+                        GlobalStates.fileExplorerOpen = false;
+                    }
+                }
+            }
+        }
+    }
+
+    Connections {
+        target: GlobalStates
+        function onFileExplorerOpenChanged() {
+            const item = fileExplorerLoader.item;
+            if (GlobalStates.fileExplorerOpen) {
+                root._dismissingState = false;
+                root._explorerActive = true;
+                if (item && item.isDismissing) {
+                    item.reopen();
+                }
+            } else {
+                if (item) {
+                    if (!item.isDismissing) {
+                        root._dismissingState = true;
+                        item.dismiss();
+                    }
+                } else {
+                    root._dismissingState = false;
+                    root._explorerActive = false;
+                }
             }
         }
     }

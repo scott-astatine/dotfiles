@@ -1,332 +1,415 @@
+pragma ComponentBehavior: Bound
+
 import "../../../services"
 import "../../../components"
 import "../../../core"
-import "../../../services"
-import "../../../core"
-import "../../../core"
+import "../../../core/functions"
+import "../../fileExplorer"
+import "./volumeMixer"
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Bluetooth
-import Quickshell.Hyprland
 
-import "./quickToggles"
-import "./quickToggles/classicStyle"
-
-import "./bluetoothDevices"
-import "./nightLight"
-import "./volumeMixer"
-import "./wifiNetworks"
-
-import "../../media"
-import Quickshell.Services.Mpris
-
+/**
+ * Redesigned Cyberpunk Command Center Right Sidebar Content:
+ * Four independent floating chamfered glass cards separated by transparent gaps:
+ *   1. Floating Top Deck (Header + Telemetry Bento)
+ *   2. Floating Media Card (+20% height = 200px, auto-hidden when idle)
+ *   3. Floating Workspace Card (CAL / TODO / TIMER)
+ *   4. Floating Alerts Card (Notifications feed)
+ */
 Item {
     id: root
     property int sidebarWidth: Appearance.sizes.sidebarWidth
-    property int sidebarPadding: 10
+    property bool panelOpen: true
     property string settingsQmlPath: Quickshell.shellPath("settings.qml")
-    property bool showAudioOutputDialog: false
-    property bool showAudioInputDialog: false
-    property bool showBluetoothDialog: false
-    property bool showNightLightDialog: false
-    property bool showWifiDialog: false
-    property bool editMode: false
+
+    property bool audioDialogOpen: false
+    property bool audioDialogIsSink: true
+    property bool cheatsheetOpen: false
+    property int focusedLowerPane: 1 // 0 = WorkspaceCard, 1 = AlertsCard
+
+    readonly property bool hasMedia: mediaCard.hasMedia
+    readonly property int desiredPanelHeight: hasMedia ? 942 : 632
+
+    SidebarRightTheme {
+        id: theme
+    }
+
+    function openAudioDialog(isSink) {
+        audioDialogIsSink = isSink;
+        audioDialogOpen = true;
+    }
+
+    function openConnectivity(tab) {
+        GlobalStates.sidebarRightOpen = false;
+        if (tab === "bluetooth") {
+            GlobalStates.wifiPopupOpen = false;
+            GlobalStates.bluetoothPopupOpen = true;
+        } else {
+            GlobalStates.bluetoothPopupOpen = false;
+            GlobalStates.wifiPopupOpen = true;
+        }
+    }
+
+    function ensureFocus() {
+        if (!audioDialogOpen) {
+            keyScope.forceActiveFocus();
+        }
+    }
 
     Connections {
         target: GlobalStates
         function onSidebarRightOpenChanged() {
-            if (!GlobalStates.sidebarRightOpen) {
-                GlobalStates.sidebarRightShowWifi = false;
-                GlobalStates.sidebarRightShowBluetooth = false;
-                root.showWifiDialog = false;
-                root.showBluetoothDialog = false;
-                root.showAudioOutputDialog = false;
-                root.showAudioInputDialog = false;
+            if (GlobalStates.sidebarRightOpen) {
+                root.audioDialogOpen = false;
+                root.cheatsheetOpen = false;
+                Qt.callLater(() => root.ensureFocus());
+            } else {
+                root.audioDialogOpen = false;
+                root.cheatsheetOpen = false;
             }
         }
     }
 
-    implicitHeight: sidebarRightBackground.implicitHeight
-    implicitWidth: sidebarRightBackground.implicitWidth
+    Component.onCompleted: Qt.callLater(() => root.ensureFocus())
 
-    StyledRectangularShadow {
-        target: sidebarRightBackground
-    }
-    Rectangle {
-        id: sidebarRightBackground
+    implicitWidth: sidebarWidth
+    implicitHeight: desiredPanelHeight
 
+    FocusScope {
+        id: keyScope
         anchors.fill: parent
-        implicitHeight: parent.height - Appearance.sizes.hyprlandGapsOut * 2
-        implicitWidth: sidebarWidth - Appearance.sizes.hyprlandGapsOut * 2
-        color: Appearance.colors.colLayer0
-        border.width: 1
-        border.color: Appearance.colors.colLayer0Border
-        radius: Appearance.rounding.screenRounding - Appearance.sizes.hyprlandGapsOut + 1
+        focus: !root.audioDialogOpen
 
-        Behavior on color {
-            ColorAnimation { duration: 400; easing.type: Easing.OutCubic }
-        }
-        Behavior on border.color {
-            ColorAnimation { duration: 400; easing.type: Easing.OutCubic }
+        Keys.onPressed: (event) => {
+            if (root.audioDialogOpen) return;
+
+            const shift = Boolean(event.modifiers & Qt.ShiftModifier);
+
+            if (event.key === Qt.Key_Escape) {
+                if (root.cheatsheetOpen) root.cheatsheetOpen = false;
+                else GlobalStates.sidebarRightOpen = false;
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Question || (shift && event.key === Qt.Key_Slash)) {
+                root.cheatsheetOpen = !root.cheatsheetOpen;
+                event.accepted = true;
+            } else if (root.cheatsheetOpen) {
+                if (event.key === Qt.Key_Q) {
+                    root.cheatsheetOpen = false;
+                    event.accepted = true;
+                }
+            } else if (event.key === Qt.Key_Q && !shift) {
+                GlobalStates.sidebarRightOpen = false;
+                event.accepted = true;
+            } else if (event.key === Qt.Key_F8 || (event.key === Qt.Key_W && !shift)) {
+                root.openConnectivity("wifi");
+                event.accepted = true;
+            } else if (event.key === Qt.Key_B && !shift) {
+                root.openConnectivity("bluetooth");
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal) {
+                if (Audio.sink?.audio) {
+                    Audio.sink.audio.muted = false;
+                    Audio.sink.audio.volume = Math.min(1, Audio.sink.audio.volume + 0.05);
+                }
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Minus) {
+                if (Audio.sink?.audio) {
+                    Audio.sink.audio.volume = Math.max(0, Audio.sink.audio.volume - 0.05);
+                }
+                event.accepted = true;
+            } else if (event.key === Qt.Key_M && shift) {
+                Audio.toggleMute();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_M && !shift) {
+                Audio.toggleMicMute();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_N && !shift) {
+                Hyprsunset.toggleTemperature();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_D && !shift) {
+                Notifications.silent = !Notifications.silent;
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Space && mediaCard.hasMedia) {
+                mediaCard.player?.togglePlaying();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Comma && mediaCard.hasMedia) {
+                mediaCard.player?.previous();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Period && mediaCard.hasMedia) {
+                mediaCard.player?.next();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+                workspaceCard.cycleTab();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_1) {
+                workspaceCard.currentTab = 0;
+                root.focusedLowerPane = 0;
+                event.accepted = true;
+            } else if (event.key === Qt.Key_2) {
+                workspaceCard.currentTab = 1;
+                root.focusedLowerPane = 0;
+                event.accepted = true;
+            } else if (event.key === Qt.Key_3) {
+                workspaceCard.currentTab = 2;
+                root.focusedLowerPane = 0;
+                event.accepted = true;
+            } else if (event.key === Qt.Key_H) {
+                root.focusedLowerPane = 0;
+                event.accepted = true;
+            } else if (event.key === Qt.Key_L) {
+                root.focusedLowerPane = 1;
+                event.accepted = true;
+            } else if (event.key === Qt.Key_J || event.key === Qt.Key_Down) {
+                if (root.focusedLowerPane === 0) workspaceCard.moveSelection(1);
+                else alertsCard.moveSelection(1);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_K || event.key === Qt.Key_Up) {
+                if (root.focusedLowerPane === 0) workspaceCard.moveSelection(-1);
+                else alertsCard.moveSelection(-1);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                if (root.focusedLowerPane === 0) workspaceCard.triggerSelected();
+                else alertsCard.invokeSelectedAction();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_X && shift) {
+                alertsCard.clearAll();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_X && !shift) {
+                if (root.focusedLowerPane === 0) workspaceCard.deleteSelected();
+                else alertsCard.dismissSelected();
+                event.accepted = true;
+            } else if (event.key === Qt.Key_A && !shift) {
+                root.focusedLowerPane = 0;
+                workspaceCard.focusAddTask();
+                event.accepted = true;
+            }
         }
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: sidebarPadding
-            spacing: sidebarPadding
+            spacing: 0
 
-            SystemButtonRow {
+            // =================================================================
+            // FLOATING CARD #1: TOP HEADER + TELEMETRY BENTO GRID
+            // =================================================================
+            ChamferedFrame {
+                id: topDeckFrame
+                Layout.fillWidth: true
+                Layout.preferredHeight: 276
+                Layout.maximumHeight: 280
+                theme: theme
+                chamfer: 16
+                borderWidth: 1.4
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 16
+                    anchors.rightMargin: 16
+                    anchors.topMargin: 13
+                    anchors.bottomMargin: 14
+                    spacing: 10
+
+                    SidebarHeader {
+                        Layout.fillWidth: true
+                        theme: theme
+                        settingsQmlPath: root.settingsQmlPath
+                        cheatsheetOpen: root.cheatsheetOpen
+                        onRequestClose: GlobalStates.sidebarRightOpen = false
+                        onToggleCheatsheet: root.cheatsheetOpen = !root.cheatsheetOpen
+                    }
+
+                    TelemetryGrid {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: false
+                        theme: theme
+                        panelActive: root.panelOpen
+                        onOpenConnectivity: (tab) => root.openConnectivity(tab)
+                        onOpenAudioDialog: (isSink) => root.openAudioDialog(isSink)
+                    }
+                }
+            }
+
+            // =================================================================
+            // FLOATING CARD #2: AUTO-HIDING MEDIA PLAYER (+20% HEIGHT)
+            // =================================================================
+            MediaCard {
+                id: mediaCard
+                Layout.fillWidth: true
                 Layout.fillHeight: false
+                Layout.topMargin: hasMedia ? 10 : 0
+                theme: theme
+                sidebarOpen: root.panelOpen
+            }
+
+            // =================================================================
+            // FLOATING CARDS #3 & #4: LOWER SPLIT WORKSPACE & ALERTS
+            // =================================================================
+            RowLayout {
                 Layout.fillWidth: true
-                // Layout.margins: 10
-                Layout.topMargin: 5
-                Layout.bottomMargin: 0
-            }
-
-            Loader {
-                id: slidersLoader
-                Layout.fillWidth: true
-                visible: active
-                active: {
-                    const configQuickSliders = Config.options.sidebar.quickSliders
-                    if (!configQuickSliders.enable) return false
-                    if (!configQuickSliders.showMic && !configQuickSliders.showVolume && !configQuickSliders.showBrightness) return false;
-                    return true;
-                }
-                sourceComponent: QuickSliders {}
-            }
-
-            LoaderedQuickPanelImplementation {
-                styleName: "classic"
-                sourceComponent: ClassicQuickPanel {}
-            }
-
-            LoaderedQuickPanelImplementation {
-                styleName: "android"
-                sourceComponent: AndroidQuickPanel {
-                    editMode: root.editMode
-                }
-            }
-
-            Loader {
-                id: mediaControlLoader
-                Layout.fillWidth: true
-                Layout.preferredHeight: Appearance.sizes.mediaControlsHeight
-                visible: active
-                active: MprisController.activePlayer !== null || (Mpris.players.values.length > 0)
-                sourceComponent: PlayerControl {
-                    player: MprisController.activePlayer ?? (Mpris.players.values.length > 0 ? Mpris.players.values[0] : null)
-                    style: "current"
-                    implicitWidth: mediaControlLoader.width
-                    implicitHeight: Appearance.sizes.mediaControlsHeight
-                    radius: Appearance.rounding.screenRounding - Appearance.sizes.hyprlandGapsOut + 1
-                }
-            }
-
-            CenterWidgetGroup {
-                Layout.alignment: Qt.AlignHCenter
                 Layout.fillHeight: true
-                Layout.fillWidth: true
-            }
+                Layout.topMargin: 10
+                Layout.minimumHeight: 300
+                spacing: 10
 
-            BottomWidgetGroup {
-                Layout.alignment: Qt.AlignHCenter
-                Layout.fillHeight: false
-                Layout.fillWidth: true
-                Layout.preferredHeight: implicitHeight
-            }
-        }
-    }
+                WorkspaceCard {
+                    id: workspaceCard
+                    Layout.fillHeight: true
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 46
+                    theme: theme
+                    focusedPane: root.focusedLowerPane === 0
+                }
 
-    ToggleDialog {
-        shownPropertyString: "showAudioOutputDialog"
-        dialog: VolumeDialog {
-            isSink: true
-        }
-    }
-
-    ToggleDialog {
-        shownPropertyString: "showAudioInputDialog"
-        dialog: VolumeDialog {
-            isSink: false
-        }
-    }
-
-    ToggleDialog {
-        shownPropertyString: "showBluetoothDialog"
-        dialog: BluetoothDialog {}
-        onShownChanged: {
-            if (!shown) {
-                Bluetooth.defaultAdapter.discovering = false;
-            } else {
-                Bluetooth.defaultAdapter.enabled = true;
-                Bluetooth.defaultAdapter.discovering = true;
+                AlertsCard {
+                    id: alertsCard
+                    Layout.fillHeight: true
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 54
+                    theme: theme
+                    focusedPane: root.focusedLowerPane === 1
+                }
             }
         }
     }
 
-    ToggleDialog {
-        shownPropertyString: "showNightLightDialog"
-        dialog: NightLightDialog {}
-    }
-
-    ToggleDialog {
-        shownPropertyString: "showWifiDialog"
-        dialog: WifiDialog {}
-        onShownChanged: {
-            if (!shown) return;
-            Network.enableWifi();
-            Network.rescanWifi();
-        }
-    }
-
-    component ToggleDialog: Loader {
-        id: toggleDialogLoader
-        required property string shownPropertyString
-        property alias dialog: toggleDialogLoader.sourceComponent
-        readonly property bool shown: root[shownPropertyString]
+    // Keybindings Cheatsheet Overlay (? key)
+    Rectangle {
         anchors.fill: parent
+        radius: 16
+        visible: root.cheatsheetOpen
+        color: ColorUtils.applyAlpha("#000000", 0.48)
 
-        onShownChanged: if (shown) toggleDialogLoader.active = true;
-        active: shown
-        onActiveChanged: {
-            if (active) {
-                item.show = true;
-                item.forceActiveFocus();
-            }
+        MouseArea {
+            anchors.fill: parent
+            onClicked: root.cheatsheetOpen = false
         }
-        Connections {
-            target: toggleDialogLoader.item
-            function onDismiss() {
-                toggleDialogLoader.item.show = false
-                root[toggleDialogLoader.shownPropertyString] = false;
-            }
-            function onVisibleChanged() {
-                if (!toggleDialogLoader.item.visible && !root[toggleDialogLoader.shownPropertyString]) toggleDialogLoader.active = false;
+
+        Item {
+            anchors.centerIn: parent
+            width: Math.min(parent.width - 64, 520)
+            height: Math.min(parent.height - 64, 420)
+
+            MouseArea { anchors.fill: parent }
+
+            ChamferedFrame {
+                anchors.fill: parent
+                theme: theme
+                expandedGlass: true
+                chamfer: 14
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 18
+                    spacing: 10
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        MaterialSymbol {
+                            text: "keyboard"
+                            iconSize: 18
+                            color: theme.accentPrimary
+                        }
+                        Text {
+                            text: "KEYBINDINGS // COMMAND DECK"
+                            font.family: theme.monoFont
+                            font.pixelSize: 13
+                            font.weight: Font.Bold
+                            color: theme.textPrimary
+                        }
+                        Item { Layout.fillWidth: true }
+                        Text {
+                            text: "Esc / ? Close"
+                            font.family: theme.monoFont
+                            font.pixelSize: 11
+                            color: theme.textMuted
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        height: 1
+                        color: theme.dividerColor
+                    }
+
+                    GridLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        columns: 2
+                        columnSpacing: 16
+                        rowSpacing: 8
+
+                        Repeater {
+                            model: [
+                                { k: "w / F8", d: "Open Wi-Fi Hub" },
+                                { k: "b", d: "Open Bluetooth Hub" },
+                                { k: "+ / -", d: "Adjust Audio Volume" },
+                                { k: "M / m", d: "Mute Output / Mic" },
+                                { k: "n", d: "Toggle Night Light" },
+                                { k: "d", d: "Toggle Do Not Disturb" },
+                                { k: "Space", d: "Play / Pause Media" },
+                                { k: ", / .", d: "Prev / Next Track" },
+                                { k: "Tab / 1-3", d: "Switch CAL/TODO/TIMER" },
+                                { k: "h / l", d: "Focus Workspace / Alerts" },
+                                { k: "j / k", d: "Navigate List / Month" },
+                                { k: "Enter", d: "Invoke Alert / Toggle Task" },
+                                { k: "x / X", d: "Dismiss Item / Clear All" },
+                                { k: "a", d: "Add New Task in TODO" },
+                                { k: "RMB Audio", d: "Output / Input Devices" },
+                                { k: "Esc / q", d: "Close Right Command Deck" }
+                            ]
+
+                            delegate: RowLayout {
+                                id: kh
+                                required property var modelData
+                                Layout.fillWidth: true
+                                spacing: 8
+
+                                Rectangle {
+                                    Layout.preferredWidth: Math.max(66, kLbl.implicitWidth + 12)
+                                    Layout.preferredHeight: 22
+                                    radius: 4
+                                    color: theme.keycapBg
+                                    border.width: 1
+                                    border.color: theme.keycapBorder
+                                    Text {
+                                        id: kLbl
+                                        anchors.centerIn: parent
+                                        text: kh.modelData.k
+                                        font.family: theme.monoFont
+                                        font.pixelSize: 11
+                                        font.weight: Font.Bold
+                                        color: theme.accentPrimary
+                                    }
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: kh.modelData.d
+                                    font.family: theme.uiFont
+                                    font.pixelSize: 12
+                                    color: theme.textSecondary
+                                    elide: Text.ElideRight
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 
-    component LoaderedQuickPanelImplementation: Loader {
-        id: quickPanelImplLoader
-        required property string styleName
-        Layout.alignment: item?.Layout.alignment ?? Qt.AlignHCenter
-        Layout.fillWidth: item?.Layout.fillWidth ?? false
-        visible: active
-        active: Config.options.sidebar.quickToggles.style === styleName
-        Connections {
-            target: quickPanelImplLoader.item
-            function onOpenAudioOutputDialog() {
-                root.showAudioOutputDialog = true;
-            }
-            function onOpenAudioInputDialog() {
-                root.showAudioInputDialog = true;
-            }
-            function onOpenBluetoothDialog() {
-                GlobalStates.sidebarRightOpen = false;
-                GlobalStates.bluetoothPopupOpen = true;
-            }
-            function onOpenNightLightDialog() {
-                root.showNightLightDialog = true;
-            }
-            function onOpenWifiDialog() {
-                GlobalStates.sidebarRightOpen = false;
-                GlobalStates.wifiPopupOpen = true;
-            }
-        }
-    }
-
-    component SystemButtonRow: Item {
-        implicitHeight: Math.max(uptimeContainer.implicitHeight, systemButtonsRow.implicitHeight)
-
-        Rectangle {
-            id: uptimeContainer
-            anchors {
-                top: parent.top
-                bottom: parent.bottom
-                left: parent.left
-            }
-            color: Appearance.colors.colLayer1
-            radius: height / 2
-            implicitWidth: uptimeRow.implicitWidth + 24
-            implicitHeight: uptimeRow.implicitHeight + 8
-            
-            Row {
-                id: uptimeRow
-                anchors.centerIn: parent
-                spacing: 8
-                CustomIcon {
-                    id: distroIcon
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 25
-                    height: 25
-                    source: SystemInfo.distroIcon
-                    colorize: true
-                    color: Appearance.colors.colOnLayer0
-                }
-                StyledText {
-                    anchors.verticalCenter: parent.verticalCenter
-                    font.pixelSize: Appearance.font.pixelSize.normal
-                    color: Appearance.colors.colOnLayer0
-                    text: Translation.tr("Up %1").arg(DateTime.uptime)
-                    textFormat: Text.MarkdownText
-                }
-            }
-        }
-
-        ButtonGroup {
-            id: systemButtonsRow
-            anchors {
-                top: parent.top
-                bottom: parent.bottom
-                right: parent.right
-            }
-            color: Appearance.colors.colLayer1
-            padding: 4
-
-            QuickToggleButton {
-                toggled: root.editMode
-                visible: Config.options.sidebar.quickToggles.style === "android"
-                buttonIcon: "edit"
-                onClicked: root.editMode = !root.editMode
-                StyledToolTip {
-                    text: Translation.tr("Edit quick toggles") + (root.editMode ? Translation.tr("\nLMB to enable/disable\nRMB to toggle size\nScroll to swap position") : "")
-                }
-            }
-            QuickToggleButton {
-                toggled: false
-                buttonIcon: "restart_alt"
-                onClicked: {
-                    Quickshell.execDetached(["hyprctl", "reload"])
-                    Quickshell.reload(true);
-                }
-                StyledToolTip {
-                    text: Translation.tr("Reload Hyprland & Quickshell")
-                }
-            }
-            QuickToggleButton {
-                toggled: false
-                buttonIcon: "settings"
-                onClicked: {
-                    GlobalStates.sidebarRightOpen = false;
-                    Quickshell.execDetached(["qs", "-p", root.settingsQmlPath]);
-                }
-                StyledToolTip {
-                    text: Translation.tr("Settings")
-                }
-            }
-            QuickToggleButton {
-                toggled: false
-                buttonIcon: "power_settings_new"
-                onClicked: {
-                    GlobalStates.sessionOpen = true;
-                }
-                StyledToolTip {
-                    text: Translation.tr("Session")
-                }
-            }
+    // Audio Output / Input Device & Stream Mixer Dialog (RMB on AUDIO/MIC, no vapor anim)
+    AudioDevicePopup {
+        id: audioPopup
+        anchors.fill: parent
+        theme: theme
+        shown: root.audioDialogOpen
+        isSink: root.audioDialogIsSink
+        onDismiss: {
+            root.audioDialogOpen = false;
+            root.ensureFocus();
         }
     }
 }

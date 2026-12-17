@@ -32,13 +32,11 @@ Item {
         { id: "minimal", label: "MINIMAL" }
     ]
 
-    property bool isDismissing: false
-    property real vaporProgress: 0.0
+    readonly property alias isDismissing: stageRoot.isDismissing
+    readonly property alias vaporProgress: stageRoot.vaporProgress
+    readonly property alias rippleProgress: stageRoot.rippleProgress
     property real deckSpread: 0.0
     property real hudSlide: 0.0
-    property real rippleProgress: 0.0
-    property bool _closingShaderMode: false
-    readonly property bool transitionShaderActive: vaporProgress < 0.999
     property real sweepProgress: 1.0
     property real focusPulse: 1.0
     property real haloSurge: 0.74
@@ -220,57 +218,32 @@ Item {
 
     function dismiss() {
         if (root.isDismissing) return;
-        root.isDismissing = true;
-        root.dismissStarted();
         previewDebounce.stop();
         if (!root._committedClose && Wallpapers.previewActive) {
             Wallpapers.revertPreview();
         }
-        openAnim.stop();
-        root._closingShaderMode = true;
-        closeAnim.restart();
+        stageRoot.dismiss();
     }
 
     function reopen() {
         if (!root.isDismissing) return;
-        closeAnim.stop();
-        openStartTimer.stop();
-        root.isDismissing = false;
-        root._closingShaderMode = false;
-        openAnim.restart();
+        stageRoot.reopen();
         Qt.callLater(() => root.forceActiveFocus());
     }
 
     focus: true
-
-    Timer {
-        id: openStartTimer
-        interval: 40
-        repeat: false
-        onTriggered: {
-            if (!root.isDismissing) {
-                root._closingShaderMode = false;
-                openAnim.restart();
-            }
-        }
-    }
 
     Component.onCompleted: {
         if ((Wallpapers.catalogItems?.length ?? 0) > 0) {
             rebuildFiltered(undefined, false);
         }
         Wallpapers.refreshCatalog(false);
-        root._closingShaderMode = false;
-        root.vaporProgress = 0.0;
         root.deckSpread = 0.0;
         root.hudSlide = 0.0;
-        root.rippleProgress = 0.0;
-        openStartTimer.start();
         Qt.callLater(() => root.forceActiveFocus());
     }
 
     Component.onDestruction: {
-        openStartTimer.stop();
         previewDebounce.stop();
         if (!root._committedClose && Wallpapers.previewActive) {
             Wallpapers.revertPreview();
@@ -343,83 +316,42 @@ Item {
         }
     }
 
-    SequentialAnimation {
-        id: openAnim
-        ParallelAnimation {
-            NumberAnimation {
-                target: root
-                property: "vaporProgress"
-                from: 0.04
-                to: 1.0
-                duration: 1050
-                easing.type: Easing.InOutSine
-            }
-            NumberAnimation {
-                target: root
-                property: "deckSpread"
-                from: 0.0
-                to: 1.0
-                duration: 1120
-                easing.type: Easing.OutBack
-                easing.overshoot: 0.80
-            }
-            NumberAnimation {
-                target: root
-                property: "hudSlide"
-                from: 0.0
-                to: 1.0
-                duration: 920
-                easing.type: Easing.OutCubic
-            }
-            NumberAnimation {
-                target: root
-                property: "rippleProgress"
-                from: 0.0
-                to: 1.0
-                duration: 1120
-                easing.type: Easing.OutCubic
-            }
+    ParallelAnimation {
+        id: deckOpenAnim
+        NumberAnimation {
+            target: root
+            property: "deckSpread"
+            from: 0.0
+            to: 1.0
+            duration: 1120
+            easing.type: Easing.OutBack
+            easing.overshoot: 0.80
+        }
+        NumberAnimation {
+            target: root
+            property: "hudSlide"
+            from: 0.0
+            to: 1.0
+            duration: 920
+            easing.type: Easing.OutCubic
         }
     }
 
-    SequentialAnimation {
-        id: closeAnim
-        ParallelAnimation {
-            NumberAnimation {
-                target: root
-                property: "hudSlide"
-                to: 0.0
-                duration: 780
-                easing.type: Easing.InOutQuad
-            }
-            NumberAnimation {
-                target: root
-                property: "deckSpread"
-                to: 0.0
-                duration: 880
-                easing.type: Easing.InOutCubic
-            }
-            NumberAnimation {
-                target: root
-                property: "vaporProgress"
-                to: 0.0
-                duration: 960
-                easing.type: Easing.InOutSine
-            }
-            NumberAnimation {
-                target: root
-                property: "rippleProgress"
-                from: 0.0
-                to: 1.0
-                duration: 920
-                easing.type: Easing.OutCubic
-            }
+    ParallelAnimation {
+        id: deckCloseAnim
+        NumberAnimation {
+            target: root
+            property: "hudSlide"
+            to: 0.0
+            duration: 780
+            easing.type: Easing.InOutQuad
         }
-        ScriptAction {
-            script: {
-                root.isDismissing = false;
-                root.closed();
-            }
+        NumberAnimation {
+            target: root
+            property: "deckSpread"
+            to: 0.0
+            duration: 880
+            easing.type: Easing.InOutCubic
         }
     }
 
@@ -517,20 +449,25 @@ Item {
         }
     }
 
-    // Frameless Open Frosted Canvas wrapped in GPU GLSL Vapor/Plasma Dissolve during open/close
-    Item {
+    // Frameless Open Frosted Canvas wrapped in reusable GPU GLSL Vapor/Plasma Dissolve
+    VaporTransitionContainer {
         id: stageRoot
         anchors.fill: parent
-        layer.enabled: root.transitionShaderActive
-        layer.smooth: true
-        layer.effect: ShaderEffect {
-            readonly property real progress: root.vaporProgress
-            readonly property real closing: root._closingShaderMode ? 1.0 : 0.0
-            readonly property vector2d resolution: Qt.vector2d(Math.max(1, root.width), Math.max(1, root.height))
-            readonly property color glowCore: Appearance.semantic.primary
-            readonly property color glowEdge: Appearance.semantic.tertiary
-            fragmentShader: Qt.resolvedUrl("shaders/vapor_dissolve.frag.qsb")
+        openDuration: 1050
+        closeDuration: 960
+        rippleOpenDuration: 1120
+        rippleCloseDuration: 920
+        enableRipples: false
+        onOpenStarted: {
+            deckCloseAnim.stop();
+            deckOpenAnim.restart();
         }
+        onDismissStarted: {
+            deckOpenAnim.stop();
+            deckCloseAnim.restart();
+            root.dismissStarted();
+        }
+        onClosed: root.closed()
 
         // Very light translucent desktop tint (strictly < 0.25 alpha so Hyprland skips heavy 4-pass blur)
         Rectangle {

@@ -16,7 +16,10 @@ import Quickshell.Io
 Item {
     id: root
 
+    signal dismissStarted()
     signal closed()
+
+    readonly property alias isDismissing: vaporFx.isDismissing
 
     // Core UI & Modal State
     property string mode: "NORMAL" // NORMAL | VISUAL | SEARCH | COMMAND | RENAME | CONFIRM
@@ -32,7 +35,6 @@ Item {
     property real previewImageZoom: 1.0
     property bool previewImageFit: true
     property bool fuzzyFinderOpen: false
-    property real reveal: 0
 
     // Selection, Clipboard & Navigation State
     property int currentIndex: 0
@@ -173,10 +175,7 @@ Item {
         navigateTo(startDir);
         placesProc.running = true;
         devicesProc.running = true;
-        Qt.callLater(() => {
-            reveal = 1;
-            root.forceActiveFocus();
-        });
+        Qt.callLater(() => root.forceActiveFocus());
     }
 
     function goLastVisitedDir() {
@@ -195,15 +194,12 @@ Item {
     }
 
     function dismiss() {
-        if (dismissTimer.running) return;
-        reveal = 0;
-        dismissTimer.start();
+        vaporFx.dismiss();
     }
 
-    Timer {
-        id: dismissTimer
-        interval: 160
-        onTriggered: root.closed()
+    function reopen() {
+        vaporFx.reopen();
+        Qt.callLater(() => root.forceActiveFocus());
     }
 
     // Folder model with back/forward history
@@ -1743,16 +1739,25 @@ Item {
         }
     }
 
-    // Floating Chamfered Frame (fills the floating PanelWindow directly)
-    ChamferedFrame {
-        id: explorerFrame
-        theme: explorerTheme
-        expandedGlass: root.previewExpanded || root.showHelp
+    // Reusable Vapor Plasma Dissolve + Dual Shockwave Wrapper
+    VaporTransitionContainer {
+        id: vaporFx
         anchors.fill: parent
-        opacity: root.reveal
-        scale: 0.96 + 0.04 * root.reveal
-        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+        openDuration: 720
+        closeDuration: 640
+        enableRipples: true
+        glowCoreColor: explorerTheme.borderCyan
+        glowEdgeColor: explorerTheme.borderViolet
+        onDismissStarted: root.dismissStarted()
+        onClosed: root.closed()
+
+        // Floating Chamfered Frame (fills the floating PanelWindow directly)
+        ChamferedFrame {
+            id: explorerFrame
+            theme: explorerTheme
+            expandedGlass: root.previewExpanded || root.showHelp
+            anchors.fill: parent
+            scale: 0.94 + 0.06 * vaporFx.settleProgress
 
         WheelHandler {
             acceptedModifiers: Qt.ControlModifier
@@ -3126,5 +3131,6 @@ Item {
                 root.forceActiveFocus();
             }
         }
+    }
     }
 }

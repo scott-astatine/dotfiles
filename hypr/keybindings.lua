@@ -17,7 +17,7 @@ hl.bind(mainMod .. " + SHIFT + R", hl.dsp.exec_cmd("systemctl reboot"))
 hl.bind("Insert", hl.dsp.exec_cmd("quickshell ipc --any-display call lock activate"))
 
 -- System Utilities
-hl.bind("F8", hl.dsp.exec_cmd("quickshell ipc --any-display call bluetooth toggle"))
+hl.bind("F8", hl.dsp.exec_cmd("quickshell ipc --any-display call connectivity toggle"))
 hl.bind("F11", hl.dsp.exec_cmd("quickshell ipc --any-display call audio toggle"))
 hl.bind("WIN + S", hl.dsp.exec_cmd("~/.local/bin/shufflewallpaper"))
 hl.bind("SUPER + CTRL + SPACE", hl.dsp.exec_cmd("quickshell ipc --any-display call wallpaperSelector toggle"))

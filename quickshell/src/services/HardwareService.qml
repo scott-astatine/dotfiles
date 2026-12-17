@@ -8,7 +8,6 @@ import Quickshell.Bluetooth
 import Quickshell.Io
 import QtQuick
 import "../core"
-import "./network"
 
 /**
  * HardwareService: Unified domain service managing Audio, Network, Bluetooth, Brightness, and Battery.
@@ -133,6 +132,71 @@ Singleton {
         ...bluetoothPairedButNotConnectedDevices,
         ...bluetoothUnpairedDevices
     ]
+    property string _inspectedBtMac: ""
+    property var bluetoothDeviceMeta: ({})
+
+    function setBluetoothEnabled(enabled) {
+        if (Bluetooth.defaultAdapter) {
+            Bluetooth.defaultAdapter.enabled = Boolean(enabled);
+        }
+        btCmdProc.exec(["bluetoothctl", "power", enabled ? "on" : "off"]);
+    }
+
+    function setBluetoothDiscovering(enabled) {
+        if (Bluetooth.defaultAdapter) {
+            if (enabled && !Bluetooth.defaultAdapter.enabled) {
+                Bluetooth.defaultAdapter.enabled = true;
+            }
+            Bluetooth.defaultAdapter.discovering = Boolean(enabled);
+        }
+    }
+
+    function toggleBluetoothDevice(dev) {
+        if (!dev) return;
+        if (dev.connected) {
+            dev.disconnect();
+        } else {
+            if (!dev.paired && typeof dev.pair === "function") {
+                dev.pair();
+            }
+            if (typeof dev.trusted === "boolean") {
+                dev.trusted = true;
+            } else if (dev.address) {
+                btCmdProc.exec(["bluetoothctl", "trust", dev.address]);
+            }
+            dev.connect();
+        }
+        if (dev.address) inspectBluetoothDevice(dev.address);
+    }
+
+    function setBluetoothTrusted(dev, trusted) {
+        if (!dev || !dev.address) return;
+        if (typeof dev.trusted === "boolean") {
+            dev.trusted = Boolean(trusted);
+        }
+        btCmdProc.exec(["bluetoothctl", trusted ? "trust" : "untrust", dev.address]);
+        Qt.callLater(() => inspectBluetoothDevice(dev.address));
+    }
+
+    function forgetBluetoothDevice(dev) {
+        if (!dev) return;
+        const mac = dev.address || "";
+        if (typeof dev.forget === "function") {
+            dev.forget();
+        } else if (mac) {
+            btCmdProc.exec(["bluetoothctl", "remove", mac]);
+        }
+    }
+
+    function inspectBluetoothDevice(mac) {
+        const clean = (mac || "").trim();
+        _inspectedBtMac = clean;
+        if (!clean) {
+            bluetoothDeviceMeta = ({});
+            return;
+        }
+        btInfoProc.exec(["bash", "-c", `LC_ALL=C bluetoothctl info '${clean.replace(/'/g, "'\\''")}' 2>/dev/null || true`]);
+    }
 
     // ==========================================
     // 3. NETWORK (NetworkManager & Wi-Fi)
@@ -142,10 +206,16 @@ Singleton {
     property bool wifiEnabled: true
     property bool wifiScanning: false
     property bool wifiConnecting: netConnectProc.running
-    property WifiAccessPoint wifiConnectTarget: null
-    property list<WifiAccessPoint> wifiNetworks: []
+    property var wifiConnectTarget: null
+    property list<var> wifiNetworks: []
     property var savedSsids: []
-    readonly property WifiAccessPoint activeWifi: wifiNetworks.find(n => n.active) ?? null
+    property string wifiInterface: ""
+    property string wifiIpv4: ""
+    property string wifiGateway: ""
+    property bool wifiAutoconnect: true
+    property string _inspectedWifiSsid: ""
+    property string wifiActionError: ""
+    readonly property var activeWifi: wifiNetworks.find(n => n.active) ?? null
     readonly property list<var> friendlyWifiNetworks: [...wifiNetworks].sort((a, b) => {
         if (a.active && !b.active) return -1
         if (!a.active && b.active) return 1
@@ -188,6 +258,7 @@ Singleton {
     }
     function connectToWifiNetwork(accessPoint) {
         if (!accessPoint || !accessPoint.ssid || accessPoint.active) return
+        root.wifiActionError = ""
         root.wifiConnectTarget = accessPoint
         if (accessPoint.isSaved) {
             const ssidEscaped = accessPoint.ssid.replace(/'/g, "'\\''")
@@ -201,21 +272,63 @@ Singleton {
     }
     function disconnectWifiNetwork() {
         if (activeWifi && activeWifi.ssid) {
+            root.wifiActionError = ""
             const ssidEscaped = activeWifi.ssid.replace(/'/g, "'\\''")
             disconnectProc.exec(["bash", "-c", `LC_ALL=C nmcli connection down '${ssidEscaped}'`])
         }
     }
     function forgetWifiNetwork(accessPoint) {
         if (!accessPoint || !accessPoint.ssid) return
+        root.wifiActionError = ""
         const ssidEscaped = accessPoint.ssid.replace(/'/g, "'\\''")
         forgetProc.exec(["bash", "-c", `LC_ALL=C nmcli connection delete '${ssidEscaped}'`])
     }
     function changeWifiPassword(network, password) {
         if (!network || !network.ssid) return
         network.askingPassword = false
+        root.wifiActionError = ""
+        root.wifiConnectTarget = network
         const ssidEscaped = network.ssid.replace(/'/g, "'\\''")
         const passwordEscaped = password.replace(/'/g, "'\\''")
         netConnectProc.exec(["bash", "-c", `LC_ALL=C nmcli dev wifi connect '${ssidEscaped}' password '${passwordEscaped}'`])
+    }
+    function inspectWifiConnection(ssid) {
+        const clean = (ssid || "").trim()
+        root._inspectedWifiSsid = clean
+        if (!clean || !(root.savedSsids || []).includes(clean)) {
+            root.wifiAutoconnect = false
+            return
+        }
+        const ssidEscaped = clean.replace(/'/g, "'\\''")
+        wifiAutoconnectProc.exec(["bash", "-c", `LC_ALL=C nmcli -g connection.autoconnect connection show '${ssidEscaped}' 2>/dev/null || echo yes`])
+    }
+    function setWifiAutoconnect(ssid, enabled) {
+        const clean = (ssid || "").trim()
+        if (!clean) return
+        const ssidEscaped = clean.replace(/'/g, "'\\''")
+        const val = enabled ? "yes" : "no"
+        root.wifiAutoconnect = Boolean(enabled)
+        wifiAutoconnectSetProc.exec(["bash", "-c", `LC_ALL=C nmcli connection modify '${ssidEscaped}' connection.autoconnect ${val}`])
+    }
+    function refreshActiveTelemetry() {
+        netIpProc.exec(["bash", "-c", "DEV=$(LC_ALL=C nmcli -t -f DEVICE,TYPE dev | awk -F: '$2==\"wifi\"{print $1; exit}'); [ -n \"$DEV\" ] && LC_ALL=C nmcli -t -f GENERAL.DEVICE,IP4.ADDRESS,IP4.GATEWAY dev show \"$DEV\" || true"])
+        if (root._inspectedWifiSsid) inspectWifiConnection(root._inspectedWifiSsid)
+        else if (root.activeWifi?.ssid) inspectWifiConnection(root.activeWifi.ssid)
+        if (root._inspectedBtMac) inspectBluetoothDevice(root._inspectedBtMac)
+    }
+
+    Timer {
+        id: telemetryTimer
+        interval: 2200
+        running: GlobalStates.wifiPopupOpen || GlobalStates.bluetoothPopupOpen
+        repeat: true
+        triggeredOnStart: true
+        onTriggered: {
+            root.refreshActiveTelemetry()
+            if (GlobalStates.wifiPopupOpen && root.wifiEnabled) {
+                wifiListProc.exec(["bash", "-c", "LC_ALL=C nmcli -t -f ACTIVE,SSID,BSSID,SIGNAL,SECURITY,CHAN,FREQ,RATE dev wifi list"])
+            }
+        }
     }
 
     Timer {
@@ -229,7 +342,7 @@ Singleton {
             netStatusProc.exec(["bash", "-c", "LC_ALL=C nmcli -t -f TYPE,STATE dev"])
             savedConnProc.exec(["bash", "-c", "LC_ALL=C nmcli -t -f NAME connection show"])
             if (root.wifiEnabled) {
-                wifiListProc.exec(["bash", "-c", "LC_ALL=C nmcli -t -f ACTIVE,SSID,BSSID,SIGNAL,SECURITY dev wifi list"])
+                wifiListProc.exec(["bash", "-c", "LC_ALL=C nmcli -t -f ACTIVE,SSID,BSSID,SIGNAL,SECURITY,CHAN,FREQ,RATE dev wifi list"])
             }
         }
     }
@@ -282,44 +395,162 @@ Singleton {
         }
     }
 
+    function _parseWifiListText(rawText) {
+        const lines = rawText.trim().split("\n")
+        const parsedNetworks = []
+        const seenSsids = new Set()
+        const saved = root.savedSsids || []
+        for (const line of lines) {
+            if (!line.trim()) continue
+            const cleanLine = line.replace(/\\:/g, "__COLON__")
+            const parts = cleanLine.split(":")
+            if (parts.length >= 5) {
+                const active = (parts[0].trim() === "yes")
+                const ssid = parts[1].trim()
+                const bssid = parts[2].replace(/__COLON__/g, ":").trim()
+                const strength = parseInt(parts[3].trim()) || 0
+                const security = parts[4].replace(/__COLON__/g, ":").trim()
+                const channel = parts.length >= 6 ? (parseInt(parts[5].trim()) || 0) : 0
+                const frequency = parts.length >= 7 ? (parseInt(parts[6].replace(/[^0-9]/g, "")) || 2400) : 2400
+                const rateMbps = parts.length >= 8 ? (parseInt(parts[7].replace(/[^0-9]/g, "")) || 0) : 0
+                if (!ssid || seenSsids.has(ssid)) continue
+                seenSsids.add(ssid)
+
+                const secUpper = security.toUpperCase()
+                const isSecure = security.length > 0 && security !== "--"
+                let securityBadge = security
+                if (!secUpper || secUpper === "--") securityBadge = "OPEN"
+                else if (secUpper.includes("SAE") || secUpper.includes("WPA3")) securityBadge = "WPA3"
+                else if (secUpper.includes("WPA2")) securityBadge = "WPA2"
+                else if (secUpper.includes("WPA")) securityBadge = "WPA"
+
+                const bandLabel = frequency >= 5900 ? "6 GHz" : (frequency >= 4900 ? "5 GHz" : (frequency > 0 ? "2.4 GHz" : "—"))
+                const freqDisplay = frequency > 0
+                    ? `${(frequency / 1000).toFixed(3)} GHz${channel > 0 ? " · Ch " + channel : ""}`
+                    : (channel > 0 ? `Ch ${channel}` : "—")
+
+                parsedNetworks.push({
+                    active: active,
+                    ssid: ssid,
+                    bssid: bssid,
+                    strength: strength,
+                    frequency: frequency,
+                    channel: channel,
+                    rateMbps: rateMbps,
+                    security: security,
+                    isSecure: isSecure,
+                    isSaved: saved.includes(ssid),
+                    bandLabel: bandLabel,
+                    freqDisplay: freqDisplay,
+                    rateDisplay: rateMbps > 0 ? `${rateMbps} Mbps` : "—",
+                    approxDbm: Math.round(-100 + Math.max(0, Math.min(100, strength)) * 0.55),
+                    securityBadge: securityBadge
+                })
+            }
+        }
+        root.wifiNetworks = parsedNetworks
+    }
+
     Process {
         id: wifiListProc
         stdout: StdioCollector {
             onStreamFinished: {
                 root.wifiScanning = false
-                const lines = text.trim().split("\n")
-                const parsedNetworks = []
-                const seenSsids = new Set()
-                for (const line of lines) {
-                    if (!line.trim()) continue
-                    const cleanLine = line.replace(/\\:/g, "__COLON__")
-                    const parts = cleanLine.split(":")
-                    if (parts.length >= 5) {
-                        const active = (parts[0].trim() === "yes")
-                        const ssid = parts[1].trim()
-                        const bssid = parts[2].replace(/__COLON__/g, ":").trim()
-                        const strength = parseInt(parts[3].trim()) || 0
-                        const security = parts[4].replace(/__COLON__/g, ":").trim()
-                        if (!ssid) continue
-                        if (seenSsids.has(ssid)) continue
-                        seenSsids.add(ssid)
-                        const component = Qt.createComponent("network/WifiAccessPoint.qml")
-                        if (component.status === Component.Ready) {
-                            const ap = component.createObject(root, {
-                                lastIpcObject: {
-                                    active: active,
-                                    ssid: ssid,
-                                    bssid: bssid,
-                                    strength: strength,
-                                    frequency: 2400,
-                                    security: security
-                                }
-                            })
-                            parsedNetworks.push(ap)
+                root._parseWifiListText(text)
+            }
+        }
+    }
+
+    Process {
+        id: netIpProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                let dev = ""
+                let ip4 = ""
+                let gw = ""
+                for (const line of text.trim().split("\n")) {
+                    const idx = line.indexOf(":")
+                    if (idx < 0) continue
+                    const k = line.slice(0, idx).trim()
+                    const v = line.slice(idx + 1).trim()
+                    if (k === "GENERAL.DEVICE") dev = v
+                    else if (k.startsWith("IP4.ADDRESS") && !ip4) ip4 = v.split("/")[0]
+                    else if (k === "IP4.GATEWAY" && v !== "--") gw = v
+                }
+                root.wifiInterface = dev
+                root.wifiIpv4 = ip4
+                root.wifiGateway = gw
+            }
+        }
+    }
+
+    Process {
+        id: wifiAutoconnectProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const v = text.trim().toLowerCase()
+                root.wifiAutoconnect = (v === "yes" || v === "true")
+            }
+        }
+    }
+
+    Process {
+        id: wifiAutoconnectSetProc
+    }
+
+    Process {
+        id: btCmdProc
+        onExited: rescanTimer.restart()
+    }
+
+    Process {
+        id: btInfoProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const info = {
+                    rssi: null,
+                    batteryPct: -1,
+                    trusted: false,
+                    paired: false,
+                    connected: false,
+                    profile: "",
+                    protocol: "",
+                    typeHint: ""
+                }
+                const profiles = []
+                let hasBredr = false
+                let hasLe = false
+                for (const raw of text.split("\n")) {
+                    const line = raw.trim()
+                    if (line.startsWith("Trusted:")) info.trusted = line.endsWith("yes")
+                    else if (line.startsWith("Paired:")) info.paired = line.endsWith("yes")
+                    else if (line.startsWith("Connected:")) info.connected = line.endsWith("yes")
+                    else if (line.startsWith("RSSI:")) {
+                        const m = line.match(/-?\d+/)
+                        if (m) info.rssi = parseInt(m[0], 10)
+                    } else if (line.startsWith("Battery Percentage:")) {
+                        const m = line.match(/\((\d+)\)/)
+                        if (m) info.batteryPct = parseInt(m[1], 10)
+                    } else if (line.startsWith("Icon:")) {
+                        info.typeHint = line.slice(5).trim()
+                    } else if (line.startsWith("UUID:")) {
+                        const u = line.toLowerCase()
+                        if (u.includes("human interface") || u.includes("00001124") || u.includes("00001812")) {
+                            if (!profiles.includes("HID")) profiles.push("HID")
+                        } else if (u.includes("audio sink") || u.includes("advanced audio") || u.includes("0000110b") || u.includes("0000110d")) {
+                            if (!profiles.includes("A2DP")) profiles.push("A2DP")
+                        } else if (u.includes("handsfree") || u.includes("headset") || u.includes("0000111e")) {
+                            if (!profiles.includes("HFP")) profiles.push("HFP")
                         }
+                    } else if (line.startsWith("BREDR.Paired:") && line.endsWith("yes")) {
+                        hasBredr = true
+                    } else if (line.startsWith("LE.Paired:") && line.endsWith("yes")) {
+                        hasLe = true
                     }
                 }
-                root.wifiNetworks = parsedNetworks
+                info.profile = profiles.length > 0 ? profiles.join(" / ") : (info.typeHint || "Standard")
+                info.protocol = (hasLe && !hasBredr) ? "Bluetooth LE" : (hasBredr && hasLe ? "Dual Mode (LE / BR-EDR)" : (hasBredr ? "Bluetooth BR/EDR" : "Bluetooth"))
+                root.bluetoothDeviceMeta = info
             }
         }
     }
@@ -330,20 +561,37 @@ Singleton {
     }
     Process {
         id: disconnectProc
-        onExited: rescanTimer.restart()
+        onExited: {
+            rescanTimer.restart()
+            root.refreshActiveTelemetry()
+        }
     }
     Process {
         id: forgetProc
-        onExited: rescanTimer.restart()
+        onExited: {
+            rescanTimer.restart()
+            root.refreshActiveTelemetry()
+        }
     }
     Process {
         id: netConnectProc
-        onExited: rescanTimer.restart()
+        stderr: StdioCollector {
+            onStreamFinished: {
+                const msg = text.trim()
+                if (msg) root.wifiActionError = msg.replace(/^Error:\s*/i, "")
+            }
+        }
+        onExited: exitCode => {
+            if (exitCode === 0) root.wifiActionError = ""
+            root.wifiConnectTarget = null
+            rescanTimer.restart()
+            root.refreshActiveTelemetry()
+        }
     }
     Process {
         id: rescanProc
         onExited: {
-            wifiListProc.exec(["bash", "-c", "LC_ALL=C nmcli -t -f ACTIVE,SSID,BSSID,SIGNAL,SECURITY dev wifi list"])
+            wifiListProc.exec(["bash", "-c", "LC_ALL=C nmcli -t -f ACTIVE,SSID,BSSID,SIGNAL,SECURITY,CHAN,FREQ,RATE dev wifi list"])
         }
     }
 

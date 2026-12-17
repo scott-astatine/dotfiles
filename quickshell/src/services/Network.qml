@@ -25,6 +25,11 @@ Singleton {
     readonly property string networkName: HardwareService.networkName
     readonly property int networkStrength: HardwareService.networkStrength
     readonly property string materialSymbol: HardwareService.networkMaterialSymbol
+    readonly property string wifiInterface: HardwareService.wifiInterface
+    readonly property string wifiIpv4: HardwareService.wifiIpv4
+    readonly property string wifiGateway: HardwareService.wifiGateway
+    readonly property bool wifiAutoconnect: HardwareService.wifiAutoconnect
+    readonly property string wifiActionError: HardwareService.wifiActionError
 
     function enableWifi(enabled) { HardwareService.enableWifi(enabled); }
     function toggleWifi() { HardwareService.toggleWifi(); }
@@ -33,4 +38,8 @@ Singleton {
     function disconnectWifiNetwork() { HardwareService.disconnectWifiNetwork(); }
     function forgetWifiNetwork(accessPoint) { HardwareService.forgetWifiNetwork(accessPoint); }
     function changePassword(network, password) { HardwareService.changeWifiPassword(network, password); }
+    function inspectWifiConnection(ssid) { HardwareService.inspectWifiConnection(ssid); }
+    function setWifiAutoconnect(ssid, enabled) { HardwareService.setWifiAutoconnect(ssid, enabled); }
+    function refreshActiveTelemetry() { HardwareService.refreshActiveTelemetry(); }
+    function clearError() { HardwareService.wifiActionError = ""; }
 }

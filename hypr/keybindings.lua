@@ -2,14 +2,14 @@
 ---- MY PROGRAMS ----
 ---------------------
 local mainMod = "ALT"
-local terminal = "/bin/kitty ~/.tmux-manage"
+local terminal = "/bin/kitty"
 local fileManager = "dolphin"
+local webBrowser = "zen-browser"
 local menu = "quickshell ipc --any-display call search toggle"
 local hyprbrightctl = os.getenv("HOME") .. "/.config/hypr/hyprbrightctl.sh"
 
 -- Core Binds
 hl.bind(mainMod .. " + Q", hl.dsp.exec_cmd(terminal))
-hl.bind(mainMod .. " + C", hl.dsp.window.close())
 hl.bind(mainMod .. " + W", hl.dsp.window.close())
 hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen({ mode = "fullscreen", action = "toggle" }))
 hl.bind(mainMod .. " + SHIFT + F", hl.dsp.window.float({ action = "toggle" }))
@@ -20,6 +20,7 @@ hl.bind("Insert", hl.dsp.exec_cmd("quickshell ipc --any-display call lock activa
 hl.bind("F8", hl.dsp.exec_cmd("quickshell ipc --any-display call bluetooth toggle"))
 hl.bind("F11", hl.dsp.exec_cmd("quickshell ipc --any-display call audio toggle"))
 hl.bind("WIN + S", hl.dsp.exec_cmd("~/.local/bin/shufflewallpaper"))
+hl.bind("SUPER + CTRL + SPACE", hl.dsp.exec_cmd("quickshell ipc --any-display call wallpaperSelector toggle"))
 hl.bind(mainMod .. " + SHIFT + O", hl.dsp.exec_cmd("quickshell ipc --any-display call wifi toggle"))
 hl.bind(mainMod .. " + SHIFT + N", hl.dsp.exec_cmd("quickshell ipc --any-display call sidebarRight toggle"))
 hl.bind("XF86WLAN", hl.dsp.exec_cmd("quickshell ipc --any-display call wifi toggle"), { locked = true })
@@ -32,16 +33,18 @@ hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("hyprshot -m region"))
 hl.bind(mainMod .. " + V", hl.dsp.exec_cmd("quickshell ipc --any-display call search clipboardToggle"))
 
 -- App Shortcuts
+hl.bind(mainMod .. " + E", hl.dsp.exec_cmd("quickshell ipc --any-display call files toggle"))
+hl.bind(mainMod .. " + SHIFT + E", hl.dsp.exec_cmd(fileManager))
+hl.bind(mainMod .. " + T", hl.dsp.exec_cmd(terminal))
+hl.bind(mainMod .. " + B", hl.dsp.exec_cmd(webBrowser))
 hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd("quickshell ipc --any-display call search toggle"))
-hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + slash", hl.dsp.exec_cmd("quickshell ipc --any-display call search toggle"))
 hl.bind(mainMod .. " + S", hl.dsp.exec_cmd("spotify"))
 hl.bind(mainMod .. " + D", hl.dsp.exec_cmd("discord"))
-hl.bind(mainMod .. " + T", hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + A", hl.dsp.exec_cmd("antigravity"))
-hl.bind(mainMod .. " + B", hl.dsp.exec_cmd("zen-browser"))
 hl.bind(mainMod .. " + SHIFT + 0", hl.dsp.exit())
 hl.bind(mainMod .. " + R", hl.dsp.exec_cmd("quickshell ipc --any-display call search toggle"))
+hl.bind(mainMod .. " + C", hl.dsp.exec_cmd("chatgpt --ozone-platform=wayland"))
 hl.bind(
 	mainMod .. " + SHIFT + W",
 	hl.dsp.exec_cmd("killall quickshell || env __NV_PRIME_RENDER_OFFLOAD=0 DRI_PRIME=0 quickshell")
@@ -103,7 +106,6 @@ hl.bind(
 	hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),
 	{ locked = true, repeating = true }
 )
-hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("pactl set-source-mute @DEFAULT_SOURCE@ toggle"))
 hl.bind("F10", hl.dsp.exec_cmd("pactl set-source-mute @DEFAULT_SOURCE@ toggle"))
 
 hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd(hyprbrightctl .. " +"))

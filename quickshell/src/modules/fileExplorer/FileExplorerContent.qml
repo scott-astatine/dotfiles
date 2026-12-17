@@ -28,6 +28,9 @@ Item {
     property bool addressEditing: false
     property bool showHelp: false
     property bool previewExpanded: false
+    property real previewTextScale: 1.0
+    property real previewImageZoom: 1.0
+    property bool previewImageFit: true
     property bool fuzzyFinderOpen: false
     property real reveal: 0
 
@@ -46,6 +49,10 @@ Item {
     // Multi-Tab State
     property var tabs: []
     property int activeTabIndex: 0
+    property string lastVisitedPath: Config.options.fileExplorer?.lastVisitedPath ?? ""
+    property string lastObservedPath: ""
+    property string previousVisitedPath: ""
+    property string _bootstrapDir: ""
 
     // Undo Stack
     property var undoStack: []
@@ -75,7 +82,6 @@ Item {
         { verb: "sort", needsArg: true },
         { verb: "sort!", needsArg: true },
         { verb: "hidden", needsArg: false },
-        { verb: "theme", needsArg: false },
         { verb: "nvim", needsArg: false },
         { verb: "open", needsArg: false },
         { verb: "term", needsArg: false },
@@ -152,6 +158,16 @@ Item {
 
     Component.onCompleted: {
         const startDir = Config.options.fileExplorer?.defaultPath || Directories.homePath;
+        const cleanStart = startDir.replace(/\/$/, "") || "/";
+        const savedLast = (Config.options.fileExplorer?.lastVisitedPath ?? "").trim();
+        const cleanSaved = savedLast ? (savedLast.replace(/\/$/, "") || "/") : "";
+        _bootstrapDir = cleanStart;
+        lastObservedPath = startDir;
+        previousVisitedPath = (cleanSaved && cleanSaved !== cleanStart) ? savedLast : "";
+        if (!savedLast) {
+            lastVisitedPath = startDir;
+            Config.options.fileExplorer.lastVisitedPath = startDir;
+        }
         tabs = [{ path: startDir, focusPath: "", label: tabLabelForPath(startDir) }];
         activeTabIndex = 0;
         navigateTo(startDir);
@@ -161,6 +177,21 @@ Item {
             reveal = 1;
             root.forceActiveFocus();
         });
+    }
+
+    function goLastVisitedDir() {
+        const target = (previousVisitedPath || lastVisitedPath || "").trim();
+        if (!target) {
+            showStatus("No previous directory saved", true);
+            return;
+        }
+        const current = currentPath.replace(/\/$/, "") || "/";
+        const previous = target.replace(/\/$/, "") || "/";
+        if (current === previous) {
+            showStatus("Already in the last visited directory");
+            return;
+        }
+        navigateTo(target);
     }
 
     function dismiss() {
@@ -199,7 +230,22 @@ Item {
             root.visualAnchor = -1;
             if (root.mode === "VISUAL") root.mode = "NORMAL";
             const p = FileUtils.trimFileProtocol(folderModel.folder.toString());
-            if (p) root.syncActiveTab(p, undefined);
+            if (p) {
+                const cleanP = p.replace(/\/$/, "") || "/";
+                if (root._bootstrapDir && cleanP === root._bootstrapDir) {
+                    root._bootstrapDir = "";
+                    root.lastObservedPath = p;
+                } else {
+                    root._bootstrapDir = "";
+                    if (root.lastObservedPath && (root.lastObservedPath.replace(/\/$/, "") || "/") !== cleanP) {
+                        root.previousVisitedPath = root.lastObservedPath;
+                    }
+                    root.lastObservedPath = p;
+                    root.lastVisitedPath = p;
+                    Config.options.fileExplorer.lastVisitedPath = p;
+                }
+                root.syncActiveTab(p, undefined);
+            }
             gitDebounce.restart();
             rebuildTimer.restart();
         }
@@ -1036,8 +1082,6 @@ Item {
             showHelp = !showHelp;
         } else if (verb === "hidden" || verb === "zh") {
             toggleHidden();
-        } else if (verb === "theme") {
-            toggleTheme();
         } else if (verb === "cd") {
             navigateTo(arg || Directories.homePath);
         } else if (verb === "mkdir" || verb === "mk") {
@@ -1123,10 +1167,9 @@ Item {
         showStatus(showHidden ? "Hidden files visible" : "Hidden files hidden");
     }
 
-    function toggleTheme() {
-        const next = !(Config.options.fileExplorer?.cyberpunkTheme ?? true);
-        Config.options.fileExplorer.cyberpunkTheme = next;
-        showStatus(next ? "Cyberpunk Neon theme" : "Dynamic Shell theme");
+    function openThemeInspector() {
+        GlobalStates.themeInspectorOpen = true;
+        dismiss();
     }
 
     function pinPlace(rawPath, customLabel) {
@@ -1236,6 +1279,38 @@ Item {
         const next = reset ? 1.0 : Math.round(Math.max(0.65, Math.min(1.45, current + delta)) * 100) / 100;
         Config.options.fileExplorer.sizeScale = next;
         Qt.callLater(() => showStatus(`Window size: ${Math.round(next * 100)}% (${Math.round(root.width)}×${Math.round(root.height)})`));
+    }
+
+    function adjustPreviewZoom(delta, reset) {
+        const cat = root.inspectedItem?.category ?? "";
+        const hasImg = Boolean(root.inspectedItem && (cat === "image" || root.inspectedItem?.previewImage));
+        if (reset) {
+            root.previewTextScale = 1.0;
+            root.previewImageZoom = 1.0;
+            root.previewImageFit = true;
+            showStatus("Preview zoom reset");
+            return;
+        }
+        if (hasImg) {
+            const base = root.previewImageFit ? 1.0 : root.previewImageZoom;
+            const next = Math.round(Math.max(0.4, Math.min(4.0, base + delta)) * 100) / 100;
+            root.previewImageFit = false;
+            root.previewImageZoom = next;
+            showStatus(`Image zoom: ${Math.round(next * 100)}%`);
+        } else {
+            const nextTxt = Math.round(Math.max(0.65, Math.min(2.6, root.previewTextScale + delta)) * 100) / 100;
+            root.previewTextScale = nextTxt;
+            const basePx = root.previewExpanded ? 15 : 13;
+            showStatus(`Preview font: ${Math.round(nextTxt * 100)}% (${Math.round(basePx * nextTxt)}px)`);
+        }
+    }
+
+    function toggleExpandedFitZoom() {
+        root.previewImageFit = !root.previewImageFit;
+        if (!root.previewImageFit && Math.abs(root.previewImageZoom - 1.0) < 0.01) {
+            root.previewImageZoom = 2.0;
+        }
+        showStatus(root.previewImageFit ? "Image zoom: FIT" : `Image zoom: ${Math.round(root.previewImageZoom * 100)}%`);
     }
 
     function toggleVisualMode() {
@@ -1376,6 +1451,10 @@ Item {
                 expandedPreview.scrollStep(3);
             } else if (key === Qt.Key_Up || (!ctrl && text === "k")) {
                 expandedPreview.scrollStep(-3);
+            } else if (!ctrl && text === "h") {
+                expandedPreview.panHorizontal(-1);
+            } else if (!ctrl && text === "l") {
+                expandedPreview.panHorizontal(1);
             } else if (text === "G") {
                 expandedPreview.scrollBottom();
             } else if (text === "g") {
@@ -1386,7 +1465,13 @@ Item {
             } else if (key === Qt.Key_Left || text === "N") {
                 stepFileInExpanded(-1);
             } else if (text === "z") {
-                expandedPreview.zoomFull = !expandedPreview.zoomFull;
+                root.toggleExpandedFitZoom();
+            } else if (!ctrl && (key === Qt.Key_Equal || key === Qt.Key_Plus || text === "+" || text === "=")) {
+                root.adjustPreviewZoom(0.15, false);
+            } else if (!ctrl && (key === Qt.Key_Minus || key === Qt.Key_Underscore || text === "-")) {
+                root.adjustPreviewZoom(-0.15, false);
+            } else if (!ctrl && (key === Qt.Key_0 || text === "0")) {
+                root.adjustPreviewZoom(0, true);
             } else if (text === "e") {
                 openInNvim(currentEntry);
             } else if (text === "o") {
@@ -1434,12 +1519,18 @@ Item {
         }
 
         if (pendingKey !== "") {
+            if (key === Qt.Key_Shift || key === Qt.Key_Control || key === Qt.Key_Alt
+                || key === Qt.Key_Meta || key === Qt.Key_Super_L || key === Qt.Key_Super_R
+                || key === Qt.Key_AltGr || key === Qt.Key_CapsLock) {
+                return;
+            }
             const prefix = pendingKey;
             pendingKey = "";
             pendingKeyTimer.stop();
 
             if (prefix === "g") {
                 if (text === "g") setCurrentIndex(0);
+                else if (text === "o") goLastVisitedDir();
                 else navigateShortcut("g" + text);
                 event.accepted = true;
                 return;
@@ -1637,6 +1728,15 @@ Item {
         } else if (key === Qt.Key_Tab || text === "P") {
             openExpandedPreview();
             event.accepted = true;
+        } else if (!ctrl && (key === Qt.Key_Equal || key === Qt.Key_Plus || text === "+" || text === "=")) {
+            adjustPreviewZoom(0.15, false);
+            event.accepted = true;
+        } else if (!ctrl && (key === Qt.Key_Minus || key === Qt.Key_Underscore || text === "-")) {
+            adjustPreviewZoom(-0.15, false);
+            event.accepted = true;
+        } else if (!ctrl && (key === Qt.Key_0 || text === "0")) {
+            adjustPreviewZoom(0, true);
+            event.accepted = true;
         } else if (text === "?") {
             showHelp = !showHelp;
             event.accepted = true;
@@ -1674,7 +1774,7 @@ Item {
             // 1. TOP HEADER BAR
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 48
+                Layout.preferredHeight: 50
                 radius: 10
                 color: explorerTheme.headerBg
                 border.width: 1
@@ -1690,8 +1790,8 @@ Item {
 
                     // Back / Forward buttons
                     Rectangle {
-                        Layout.preferredWidth: 30
-                        Layout.preferredHeight: 30
+                        Layout.preferredWidth: 32
+                        Layout.preferredHeight: 32
                         radius: 7
                         color: backMouse.containsMouse ? explorerTheme.hoverRowBg : "transparent"
                         opacity: folderModel.currentFolderHistoryIndex > 0 ? 1.0 : 0.35
@@ -1699,7 +1799,7 @@ Item {
                         MaterialSymbol {
                             anchors.centerIn: parent
                             text: "chevron_left"
-                            iconSize: 20
+                            iconSize: 22
                             color: explorerTheme.textPrimary
                         }
                         MouseArea {
@@ -1715,8 +1815,8 @@ Item {
                     }
 
                     Rectangle {
-                        Layout.preferredWidth: 30
-                        Layout.preferredHeight: 30
+                        Layout.preferredWidth: 32
+                        Layout.preferredHeight: 32
                         radius: 7
                         color: fwdMouse.containsMouse ? explorerTheme.hoverRowBg : "transparent"
                         opacity: folderModel.currentFolderHistoryIndex < folderModel.folderHistory.length - 1 ? 1.0 : 0.35
@@ -1724,7 +1824,7 @@ Item {
                         MaterialSymbol {
                             anchors.centerIn: parent
                             text: "chevron_right"
-                            iconSize: 20
+                            iconSize: 22
                             color: explorerTheme.textPrimary
                         }
                         MouseArea {
@@ -1753,7 +1853,7 @@ Item {
                             Rectangle {
                                 anchors.verticalCenter: parent.verticalCenter
                                 width: rootCrumbRow.implicitWidth + 10
-                                height: 26
+                                height: 28
                                 radius: 6
                                 color: rootCrumbMouse.containsMouse ? explorerTheme.hoverRowBg : "transparent"
 
@@ -1765,7 +1865,7 @@ Item {
                                     MaterialSymbol {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: root.inHomeSubtree ? "home" : "hard_drive"
-                                        iconSize: 18
+                                        iconSize: 20
                                         fill: 1
                                         color: explorerTheme.accentPrimary
                                     }
@@ -1773,7 +1873,7 @@ Item {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: root.inHomeSubtree ? "~" : "/"
                                         font.family: Appearance.font.family.monospace
-                                        font.pixelSize: 14
+                                        font.pixelSize: 15
                                         font.weight: Font.DemiBold
                                         color: explorerTheme.textPrimary
                                     }
@@ -1820,7 +1920,7 @@ Item {
                                     StyledText {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: "/"
-                                        font.pixelSize: 14
+                                        font.pixelSize: 15
                                         color: explorerTheme.textMuted
                                     }
 
@@ -1828,14 +1928,14 @@ Item {
                                         anchors.verticalCenter: parent.verticalCenter
                                         radius: 6
                                         color: crumbMouse.containsMouse ? explorerTheme.hoverRowBg : "transparent"
-                                        width: crumbLabel.implicitWidth + 10
-                                        height: 26
+                                        width: crumbLabel.implicitWidth + 12
+                                        height: 28
 
                                         StyledText {
                                             id: crumbLabel
                                             anchors.centerIn: parent
                                             text: crumbItem.modelData.name
-                                            font.pixelSize: 14
+                                            font.pixelSize: 15
                                             font.weight: crumbItem.modelData.fullPath === root.currentPath.replace(/\/$/, "") ? Font.DemiBold : Font.Normal
                                             color: crumbItem.modelData.fullPath === root.currentPath.replace(/\/$/, "") ? explorerTheme.textPrimary : explorerTheme.textSecondary
                                         }
@@ -1884,7 +1984,7 @@ Item {
                                 }
                                 verticalAlignment: TextInput.AlignVCenter
                                 font.family: Appearance.font.family.monospace
-                                font.pixelSize: 12
+                                font.pixelSize: 14
                                 color: explorerTheme.textPrimary
                                 selectionColor: explorerTheme.activeRowStart
                                 clip: true
@@ -1931,13 +2031,13 @@ Item {
 
                             MaterialSymbol {
                                 text: "account_tree"
-                                iconSize: 14
+                                iconSize: 16
                                 color: root.gitDirtyCount > 0 ? explorerTheme.cutTint : explorerTheme.yankTint
                             }
                             StyledText {
                                 text: root.gitDirtyCount > 0 ? `${root.gitBranch} *${root.gitDirtyCount}` : root.gitBranch
                                 font.family: Appearance.font.family.monospace
-                                font.pixelSize: 11
+                                font.pixelSize: 12
                                 font.weight: Font.DemiBold
                                 color: explorerTheme.textPrimary
                             }
@@ -1946,9 +2046,9 @@ Item {
 
                     // Search Pill (/)
                     Rectangle {
-                        Layout.preferredWidth: 260
-                        Layout.preferredHeight: 33
-                        radius: 16
+                        Layout.preferredWidth: 276
+                        Layout.preferredHeight: 35
+                        radius: 17
                         color: explorerTheme.inputBg
                         border.width: 1
                         border.color: root.mode === "SEARCH" ? explorerTheme.accentSecondary : explorerTheme.dividerColor
@@ -1956,14 +2056,14 @@ Item {
                         RowLayout {
                             anchors {
                                 fill: parent
-                                leftMargin: 11
-                                rightMargin: 11
+                                leftMargin: 12
+                                rightMargin: 12
                             }
-                            spacing: 7
+                            spacing: 8
 
                             MaterialSymbol {
                                 text: "search"
-                                iconSize: 18
+                                iconSize: 20
                                 color: root.mode === "SEARCH" ? explorerTheme.accentSecondary : explorerTheme.textMuted
                             }
 
@@ -1971,7 +2071,7 @@ Item {
                                 id: searchInput
                                 Layout.fillWidth: true
                                 verticalAlignment: TextInput.AlignVCenter
-                                font.pixelSize: 13
+                                font.pixelSize: 14
                                 color: explorerTheme.textPrimary
                                 selectionColor: explorerTheme.activeRowStart
                                 clip: true
@@ -1980,7 +2080,7 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     visible: searchInput.text.length === 0
                                     text: "Search files... (/)"
-                                    font.pixelSize: 13
+                                    font.pixelSize: 14
                                     color: explorerTheme.textMuted
                                 }
 
@@ -2012,7 +2112,7 @@ Item {
                             MaterialSymbol {
                                 visible: searchInput.text.length > 0
                                 text: "close"
-                                iconSize: 14
+                                iconSize: 16
                                 color: explorerTheme.textMuted
 
                                 MouseArea {
@@ -2030,8 +2130,8 @@ Item {
 
                     // Hidden files toggle button (.)
                     Rectangle {
-                        Layout.preferredWidth: 32
-                        Layout.preferredHeight: 32
+                        Layout.preferredWidth: 34
+                        Layout.preferredHeight: 34
                         radius: 8
                         color: root.showHidden || hiddenMouse.containsMouse ? explorerTheme.hoverRowBg : "transparent"
                         border.width: 1
@@ -2040,7 +2140,7 @@ Item {
                         MaterialSymbol {
                             anchors.centerIn: parent
                             text: root.showHidden ? "visibility" : "visibility_off"
-                            iconSize: 18
+                            iconSize: 20
                             color: root.showHidden ? explorerTheme.accentPrimary : explorerTheme.textSecondary
                         }
                         CyberToolTip {
@@ -2060,31 +2160,31 @@ Item {
                         }
                     }
 
-                    // Cyberpunk <-> Shell Theme toggle pill
+                    // Global Dark <-> Light Theme toggle pill
                     Rectangle {
-                        Layout.preferredHeight: 30
-                        Layout.preferredWidth: themePillRow.implicitWidth + 16
+                        Layout.preferredHeight: 32
+                        Layout.preferredWidth: themePillRow.implicitWidth + 18
                         radius: 8
                         color: themeToggleMouse.containsMouse ? explorerTheme.hoverRowBg : explorerTheme.inputBg
                         border.width: 1
                         border.color: themeToggleMouse.containsMouse
-                            ? (explorerTheme.cyberpunk ? explorerTheme.accentSecondary : explorerTheme.accentPrimary)
+                            ? explorerTheme.accentPrimary
                             : explorerTheme.dividerColor
 
                         RowLayout {
                             id: themePillRow
                             anchors.centerIn: parent
-                            spacing: 5
+                            spacing: 6
 
                             MaterialSymbol {
-                                text: explorerTheme.cyberpunk ? "bolt" : "palette"
-                                iconSize: 16
-                                color: explorerTheme.cyberpunk ? explorerTheme.accentSecondary : explorerTheme.accentPrimary
+                                text: "dark_mode"
+                                iconSize: 18
+                                color: explorerTheme.accentPrimary
                             }
                             StyledText {
-                                text: explorerTheme.cyberpunk ? "CYBER" : "SHELL"
+                                text: Appearance.m3colors.darkmode ? "DARK" : "LIGHT"
                                 font.family: Appearance.font.family.monospace
-                                font.pixelSize: 11
+                                font.pixelSize: 12
                                 font.weight: Font.DemiBold
                                 color: explorerTheme.textSecondary
                             }
@@ -2093,7 +2193,7 @@ Item {
                         CyberToolTip {
                             theme: explorerTheme
                             shown: themeToggleMouse.containsMouse
-                            text: "Switch Cyberpunk / Shell Theme (:theme)"
+                            text: "Dark appearance is always enabled"
                         }
                         MouseArea {
                             id: themeToggleMouse
@@ -2101,23 +2201,52 @@ Item {
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
-                                root.toggleTheme();
+                                root.openThemeInspector();
                                 root.forceActiveFocus();
                             }
                         }
                     }
 
+                    // Global Theme Diagnostic Inspector trigger
+                    Rectangle {
+                        Layout.preferredWidth: 32
+                        Layout.preferredHeight: 32
+                        radius: 8
+                        color: inspectorBtnMouse.containsMouse ? explorerTheme.hoverRowBg : "transparent"
+
+                        MaterialSymbol {
+                            anchors.centerIn: parent
+                            text: "palette"
+                            iconSize: 20
+                            color: inspectorBtnMouse.containsMouse ? explorerTheme.accentSecondary : explorerTheme.textSecondary
+                        }
+
+                        CyberToolTip {
+                            theme: explorerTheme
+                            shown: inspectorBtnMouse.containsMouse
+                            text: "Global Theme Diagnostic Inspector"
+                        }
+
+                        MouseArea {
+                            id: inspectorBtnMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.openThemeInspector()
+                        }
+                    }
+
                     // Help (?) & Close (×)
                     Rectangle {
-                        Layout.preferredWidth: 30
-                        Layout.preferredHeight: 30
+                        Layout.preferredWidth: 32
+                        Layout.preferredHeight: 32
                         radius: 7
                         color: helpMouse.containsMouse ? explorerTheme.hoverRowBg : "transparent"
 
                         MaterialSymbol {
                             anchors.centerIn: parent
                             text: "help_outline"
-                            iconSize: 18
+                            iconSize: 20
                             color: root.showHelp || helpMouse.containsMouse ? explorerTheme.accentSecondary : explorerTheme.textSecondary
                         }
                         CyberToolTip {
@@ -2138,15 +2267,15 @@ Item {
                     }
 
                     Rectangle {
-                        Layout.preferredWidth: 30
-                        Layout.preferredHeight: 30
+                        Layout.preferredWidth: 32
+                        Layout.preferredHeight: 32
                         radius: 7
                         color: closeMouse.containsMouse ? explorerTheme.dangerBg : "transparent"
 
                         MaterialSymbol {
                             anchors.centerIn: parent
                             text: "close"
-                            iconSize: 19
+                            iconSize: 21
                             color: closeMouse.containsMouse ? explorerTheme.dangerColor : explorerTheme.textSecondary
                         }
                         MouseArea {
@@ -2164,7 +2293,7 @@ Item {
             Rectangle {
                 visible: root.tabs.length > 1
                 Layout.fillWidth: true
-                Layout.preferredHeight: 34
+                Layout.preferredHeight: 36
                 radius: 9
                 color: explorerTheme.headerBg
                 border.width: 1
@@ -2222,7 +2351,7 @@ Item {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: String(tabPill.index + 1)
                                         font.family: Appearance.font.family.monospace
-                                        font.pixelSize: 11
+                                        font.pixelSize: 12
                                         font.weight: Font.Bold
                                         color: tabPill.isActive ? explorerTheme.accentSecondary : explorerTheme.textMuted
                                     }
@@ -2230,7 +2359,7 @@ Item {
                                     StyledText {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: tabPill.modelData.label
-                                        font.pixelSize: 12
+                                        font.pixelSize: 13
                                         font.weight: tabPill.isActive ? Font.DemiBold : Font.Normal
                                         color: tabPill.isActive ? explorerTheme.textPrimary : explorerTheme.textSecondary
                                     }
@@ -2238,7 +2367,7 @@ Item {
                                     MaterialSymbol {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: "close"
-                                        iconSize: 14
+                                        iconSize: 15
                                         color: tabCloseMouse.containsMouse ? explorerTheme.dangerColor : explorerTheme.textMuted
 
                                         MouseArea {
@@ -2349,15 +2478,15 @@ Item {
                         // Column Headers (Name / Modified / Size aligned with row columns)
                         RowLayout {
                             Layout.fillWidth: true
-                            Layout.leftMargin: 44
+                            Layout.leftMargin: 48
                             Layout.rightMargin: fileListView.contentHeight > fileListView.height ? 20 : 12
-                            Layout.preferredHeight: 26
+                            Layout.preferredHeight: 28
                             spacing: 10
 
                             StyledText {
                                 Layout.fillWidth: true
                                 text: root.sortMode === "name" ? (root.sortReversed ? "Name ↓" : "Name ↑") : "Name"
-                                font.pixelSize: 12
+                                font.pixelSize: 13
                                 font.weight: root.sortMode === "name" ? Font.DemiBold : Font.Normal
                                 color: root.sortMode === "name" ? explorerTheme.accentSecondary : explorerTheme.textMuted
 
@@ -2372,9 +2501,9 @@ Item {
                             }
 
                             StyledText {
-                                Layout.preferredWidth: 135
+                                Layout.preferredWidth: 144
                                 text: root.sortMode === "date" ? (root.sortReversed ? "Modified ↓" : "Modified ↑") : "Modified"
-                                font.pixelSize: 12
+                                font.pixelSize: 13
                                 font.weight: root.sortMode === "date" ? Font.DemiBold : Font.Normal
                                 color: root.sortMode === "date" ? explorerTheme.accentSecondary : explorerTheme.textMuted
 
@@ -2389,10 +2518,10 @@ Item {
                             }
 
                             StyledText {
-                                Layout.preferredWidth: 74
+                                Layout.preferredWidth: 82
                                 horizontalAlignment: Text.AlignRight
                                 text: root.sortMode === "size" ? (root.sortReversed ? "Size ↓" : "Size ↑") : "Size"
-                                font.pixelSize: 12
+                                font.pixelSize: 13
                                 font.weight: root.sortMode === "size" ? Font.DemiBold : Font.Normal
                                 color: root.sortMode === "size" ? explorerTheme.accentSecondary : explorerTheme.textMuted
 
@@ -2432,7 +2561,7 @@ Item {
                                 readonly property bool isYanked: root.isEntryYanked(modelData.path)
 
                                 width: ListView.view.width
-                                height: (modelData.dividerBefore ? 46 : 38)
+                                height: (modelData.dividerBefore ? 50 : 42)
 
                                 Rectangle {
                                     visible: rowWrap.modelData.dividerBefore
@@ -2458,7 +2587,7 @@ Item {
                                         leftMargin: 2
                                         rightMargin: fileListView.contentHeight > fileListView.height ? 10 : 2
                                     }
-                                    height: 38
+                                    height: 42
                                     radius: 8
                                     opacity: rowWrap.isCut ? 0.52 : 1.0
                                     border.width: rowWrap.isCursor ? 1 : (rowWrap.isSelected ? 1 : 0)
@@ -2505,10 +2634,10 @@ Item {
                                         }
 
                                         MaterialSymbol {
-                                            Layout.preferredWidth: 22
+                                            Layout.preferredWidth: 26
                                             horizontalAlignment: Text.AlignHCenter
                                             text: rowWrap.modelData.icon
-                                            iconSize: 21
+                                            iconSize: 24
                                             fill: rowWrap.modelData.isDir ? 1 : 0
                                             color: rowWrap.modelData.isDir
                                                 ? (rowWrap.isCursor ? explorerTheme.textPrimary : explorerTheme.folderIconColor)
@@ -2518,7 +2647,7 @@ Item {
                                         StyledText {
                                             Layout.fillWidth: true
                                             text: rowWrap.modelData.name
-                                            font.pixelSize: 14
+                                            font.pixelSize: 15
                                             font.weight: rowWrap.isCursor ? Font.DemiBold : Font.Normal
                                             color: explorerTheme.textPrimary
                                             elide: Text.ElideMiddle
@@ -2529,8 +2658,8 @@ Item {
                                             id: gitBadge
                                             readonly property string gitCode: root.gitStatuses[rowWrap.modelData.name] ?? ""
                                             visible: gitCode !== ""
-                                            Layout.preferredWidth: 20
-                                            Layout.preferredHeight: 20
+                                            Layout.preferredWidth: 22
+                                            Layout.preferredHeight: 22
                                             radius: 5
                                             color: explorerTheme.inputBg
                                             border.width: 1
@@ -2545,26 +2674,26 @@ Item {
                                                 anchors.centerIn: parent
                                                 text: gitBadge.gitCode
                                                 font.family: Appearance.font.family.monospace
-                                                font.pixelSize: 11
+                                                font.pixelSize: 12
                                                 font.weight: Font.Bold
                                                 color: gitBadge.border.color
                                             }
                                         }
 
                                         StyledText {
-                                            Layout.preferredWidth: 135
+                                            Layout.preferredWidth: 144
                                             text: rowWrap.modelData.modifiedText
-                                            font.pixelSize: 13
+                                            font.pixelSize: 14
                                             color: rowWrap.isCursor ? explorerTheme.textPrimary : explorerTheme.textSecondary
                                             elide: Text.ElideRight
                                         }
 
                                         StyledText {
-                                            Layout.preferredWidth: 74
+                                            Layout.preferredWidth: 82
                                             horizontalAlignment: Text.AlignRight
                                             text: rowWrap.modelData.sizeText
                                             font.family: Appearance.font.family.monospace
-                                            font.pixelSize: 13
+                                            font.pixelSize: 14
                                             color: rowWrap.isCursor ? explorerTheme.textPrimary : explorerTheme.textSecondary
                                         }
                                     }
@@ -2608,7 +2737,7 @@ Item {
                             MaterialSymbol {
                                 Layout.alignment: Qt.AlignHCenter
                                 text: root.filterText ? "search_off" : (root.currentPath.replace(/\/$/, "") === root.trashPath ? "delete_outline" : "folder_off")
-                                iconSize: 38
+                                iconSize: 44
                                 color: explorerTheme.textMuted
                             }
                             StyledText {
@@ -2616,7 +2745,7 @@ Item {
                                 text: root.filterText
                                     ? `No matches for "${root.filterText}"`
                                     : (root.currentPath.replace(/\/$/, "") === root.trashPath ? "Trash is empty" : "Empty directory")
-                                font.pixelSize: Appearance.font.pixelSize.small
+                                font.pixelSize: 14
                                 color: explorerTheme.textMuted
                             }
                             Item { Layout.fillHeight: true }
@@ -2631,6 +2760,9 @@ Item {
                     theme: explorerTheme
                     inspected: root.inspectedItem
                     inspectLoading: root.inspectLoading
+                    textZoom: root.previewTextScale
+                    imageZoom: root.previewImageZoom
+                    imageFit: root.previewImageFit
                     onOpenPrimary: root.openEntry(root.currentEntry, false)
                     onCopyPath: root.copyCurrentPath()
                     onOpenExternal: root.openEntry(root.currentEntry, true)
@@ -2791,12 +2923,12 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 Layout.rightMargin: 74 // clean gap before bottom-right //// cyber slashes
-                Layout.preferredHeight: 34
+                Layout.preferredHeight: 36
                 spacing: 10
 
                 // Mode Badge
                 Rectangle {
-                    Layout.preferredHeight: 26
+                    Layout.preferredHeight: 28
                     Layout.preferredWidth: modeBadgeText.implicitWidth + 18
                     radius: 6
                     color: {
@@ -2812,9 +2944,9 @@ Item {
                         anchors.centerIn: parent
                         text: root.pendingKey ? `${root.mode} (${root.pendingKey}…)` : root.mode
                         font.family: Appearance.font.family.monospace
-                        font.pixelSize: 12
+                        font.pixelSize: 13
                         font.weight: Font.Bold
-                        color: "#090612"
+                        color: root.mode === "CONFIRM" ? Appearance.semantic.destructiveFg : Appearance.semantic.accentForeground
                     }
                 }
 
@@ -2822,14 +2954,14 @@ Item {
                 StyledText {
                     text: root.visibleEntries.length > 0 ? `${root.currentIndex + 1} / ${root.visibleEntries.length}` : "0 / 0"
                     font.family: Appearance.font.family.monospace
-                    font.pixelSize: 13
+                    font.pixelSize: 14
                     color: explorerTheme.textSecondary
                 }
 
                 // Clipboard / Selection counter pill
                 Rectangle {
                     visible: root.clipboardPaths.length > 0 || root.selectedPaths.length > 0
-                    Layout.preferredHeight: 24
+                    Layout.preferredHeight: 26
                     Layout.preferredWidth: regText.implicitWidth + 14
                     radius: 6
                     color: explorerTheme.inputBg
@@ -2843,7 +2975,7 @@ Item {
                             ? `${root.selectedPaths.length} marked`
                             : `${root.clipboardPaths.length} ${root.clipboardOp === "cut" ? "cut" : "yanked"}`
                         font.family: Appearance.font.family.monospace
-                        font.pixelSize: 12
+                        font.pixelSize: 13
                         color: root.clipboardOp === "cut" ? explorerTheme.cutTint : explorerTheme.yankTint
                     }
                 }
@@ -2874,7 +3006,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
 
                             Rectangle {
-                                height: 24
+                                height: 26
                                 width: keyCapLabel.implicitWidth + 12
                                 radius: 5
                                 color: explorerTheme.keycapBg
@@ -2887,7 +3019,7 @@ Item {
                                     anchors.centerIn: parent
                                     text: keyPillItem.modelData.key
                                     font.family: Appearance.font.family.monospace
-                                    font.pixelSize: 12
+                                    font.pixelSize: 13
                                     color: explorerTheme.textPrimary
                                 }
                             }
@@ -2895,7 +3027,7 @@ Item {
                             StyledText {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: keyPillItem.modelData.label
-                                font.pixelSize: 12
+                                font.pixelSize: 13
                                 color: explorerTheme.textSecondary
                             }
                         }
@@ -2939,6 +3071,9 @@ Item {
             inspected: root.inspectedItem
             currentIndex: root.currentIndex
             totalCount: root.visibleEntries.length
+            textZoom: root.previewTextScale
+            imageZoom: root.previewImageZoom
+            imageFit: root.previewImageFit
             onCollapse: {
                 root.previewExpanded = false;
                 root.forceActiveFocus();
@@ -2954,6 +3089,10 @@ Item {
             onOpenInNvim: root.openInNvim(root.currentEntry)
             onOpenExternal: root.openEntry(root.currentEntry, true)
             onCopyPath: root.copyCurrentPath()
+            onZoomInRequested: root.adjustPreviewZoom(0.15, false)
+            onZoomOutRequested: root.adjustPreviewZoom(-0.15, false)
+            onZoomResetRequested: root.adjustPreviewZoom(0, true)
+            onToggleFitRequested: root.toggleExpandedFitZoom()
         }
 
         // Recursive Fuzzy Finder Modal (Ctrl+p / f)

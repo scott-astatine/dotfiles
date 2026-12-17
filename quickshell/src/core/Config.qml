@@ -263,7 +263,6 @@ Singleton {
                     property bool showColorPicker: false
                     property bool showMicToggle: false
                     property bool showKeyboardToggle: true
-                    property bool showDarkModeToggle: true
                     property bool showPerformanceProfileToggle: false
                     property bool showScreenRecord: false
                 }
@@ -579,12 +578,13 @@ Singleton {
             
             property JsonObject wallpaperSelector: JsonObject {
                 property bool useSystemFileDialog: false
+                property list<string> customDirs: []
             }
 
             property JsonObject fileExplorer: JsonObject {
-                property bool cyberpunkTheme: true
                 property bool showHidden: false
                 property string defaultPath: ""
+                property string lastVisitedPath: ""
                 property real sizeScale: 1.0
                 property list<var> pinnedPlaces: []
                 property list<var> marks: []
@@ -625,7 +625,7 @@ Singleton {
                     property bool leftAlignApps: false
                 }
                 property JsonObject actionCenter: JsonObject {
-                    property list<string> toggles: [ "network", "bluetooth", "easyEffects", "powerProfile", "idleInhibitor", "nightLight", "darkMode", "cloudflareWarp", "mic", "notifications", "onScreenKeyboard", "gameMode", "screenSnip", "colorPicker" ]
+                    property list<string> toggles: [ "network", "bluetooth", "easyEffects", "powerProfile", "idleInhibitor", "nightLight", "cloudflareWarp", "mic", "notifications", "onScreenKeyboard", "gameMode", "screenSnip", "colorPicker" ]
                 }
                 property JsonObject calendar: JsonObject {
                     property bool force2CharDayOfWeek: true

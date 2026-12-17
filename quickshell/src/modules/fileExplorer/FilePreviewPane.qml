@@ -11,8 +11,12 @@ Rectangle {
     required property var theme
     required property var inspected
     required property bool inspectLoading
+    required property real textZoom
+    required property real imageZoom
+    required property bool imageFit
 
     property bool fitContain: false
+    readonly property int sideCodePixelSize: Math.max(10, Math.min(28, Math.round(13 * root.textZoom)))
 
     signal openPrimary()
     signal copyPath()
@@ -85,11 +89,13 @@ Rectangle {
             Image {
                 id: imagePreview
                 visible: root.hasImagePreview
-                anchors.fill: parent
+                anchors.centerIn: parent
+                width: root.imageFit ? parent.width : Math.round(parent.width * root.imageZoom)
+                height: root.imageFit ? parent.height : Math.round(parent.height * root.imageZoom)
                 asynchronous: true
                 cache: false
-                sourceSize.width: 720
-                sourceSize.height: 540
+                sourceSize.width: Math.min(1440, Math.round(720 * (root.imageFit ? 1.0 : root.imageZoom)))
+                sourceSize.height: Math.min(1080, Math.round(540 * (root.imageFit ? 1.0 : root.imageZoom)))
                 fillMode: (root.fitContain || root.category === "pdf") ? Image.PreserveAspectFit : Image.PreserveAspectCrop
                 source: root.previewImageSource
 
@@ -97,6 +103,33 @@ Rectangle {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.expandRequested()
+                }
+            }
+
+            // Live Zoom Badge when preview image or text is zoomed
+            Rectangle {
+                visible: (root.hasImagePreview && !root.imageFit) || (root.category === "text" && Math.abs(root.textZoom - 1.0) > 0.01)
+                anchors {
+                    left: parent.left
+                    top: parent.top
+                    margins: 8
+                }
+                z: 4
+                radius: 6
+                color: Appearance.glass.popoverBg
+                border.width: 1
+                border.color: root.theme.accentSecondary
+                width: sideZoomText.implicitWidth + 12
+                height: sideZoomText.implicitHeight + 6
+
+                StyledText {
+                    id: sideZoomText
+                    anchors.centerIn: parent
+                    text: root.hasImagePreview ? `${Math.round(root.imageZoom * 100)}%` : `${Math.round(root.textZoom * 100)}%`
+                    font.family: Appearance.font.family.monospace
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
+                    color: root.theme.accentSecondary
                 }
             }
 
@@ -109,7 +142,7 @@ Rectangle {
                     margins: 8
                 }
                 radius: 6
-                color: "#B80B0816"
+                color: Appearance.glass.popoverBg
                 border.width: 1
                 border.color: root.theme.dividerColor
                 width: dimBadgeText.implicitWidth + 14
@@ -126,7 +159,7 @@ Rectangle {
                         return root.inspected?.dimensions ?? "";
                     }
                     font.family: Appearance.font.family.monospace
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                     color: root.theme.accentSecondary
                 }
             }
@@ -159,7 +192,7 @@ Rectangle {
                                 anchors.centerIn: parent
                                 text: root.inspected?.ext || "TEXT"
                                 font.family: Appearance.font.family.monospace
-                                font.pixelSize: 11
+                                font.pixelSize: 12
                                 font.weight: Font.DemiBold
                                 color: root.theme.accentSecondary
                             }
@@ -170,7 +203,7 @@ Rectangle {
                         StyledText {
                             text: `${root.inspected?.lineCount ?? 0} lines`
                             font.family: Appearance.font.family.monospace
-                            font.pixelSize: 11
+                            font.pixelSize: 12
                             color: root.theme.textMuted
                         }
                     }
@@ -181,7 +214,7 @@ Rectangle {
                         textFormat: root.inspected?.textPreviewHtml ? Text.RichText : Text.PlainText
                         text: root.inspected?.textPreviewHtml || root.inspected?.textPreview || "(empty file)"
                         font.family: Appearance.font.family.monospace
-                        font.pixelSize: 12
+                        font.pixelSize: root.sideCodePixelSize
                         lineHeight: 1.28
                         color: root.theme.textPrimary
                         wrapMode: Text.NoWrap
@@ -207,7 +240,7 @@ Rectangle {
 
                 StyledText {
                     text: "Contents"
-                    font.pixelSize: 12
+                    font.pixelSize: 13
                     font.weight: Font.DemiBold
                     color: root.theme.accentSecondary
                 }
@@ -218,7 +251,7 @@ Rectangle {
                     Layout.fillHeight: true
                     clip: true
                     interactive: false
-                    readonly property int maxVisibleRows: Math.max(1, Math.floor(height / 24))
+                    readonly property int maxVisibleRows: Math.max(1, Math.floor(height / 26))
                     readonly property var allItems: root.inspected?.dirItems ?? []
                     model: allItems.slice(0, maxVisibleRows)
 
@@ -226,14 +259,14 @@ Rectangle {
                         id: dirItemRow
                         required property var modelData
                         width: ListView.view.width
-                        height: 24
-                        spacing: 7
+                        height: 26
+                        spacing: 8
 
                         MaterialSymbol {
-                            Layout.preferredWidth: 18
+                            Layout.preferredWidth: 20
                             horizontalAlignment: Text.AlignHCenter
                             text: dirItemRow.modelData.isDir ? "folder" : "draft"
-                            iconSize: 16
+                            iconSize: 18
                             fill: dirItemRow.modelData.isDir ? 1 : 0
                             color: dirItemRow.modelData.isDir ? root.theme.folderIconColor : root.theme.fileIconColor
                         }
@@ -241,7 +274,7 @@ Rectangle {
                         StyledText {
                             Layout.fillWidth: true
                             text: dirItemRow.modelData.name
-                            font.pixelSize: 13
+                            font.pixelSize: 14
                             color: dirItemRow.modelData.isDir ? root.theme.textPrimary : root.theme.textSecondary
                             elide: Text.ElideRight
                         }
@@ -252,7 +285,7 @@ Rectangle {
                     visible: (root.inspected?.dirCount ?? 0) > dirPreviewList.maxVisibleRows
                     text: `+ ${(root.inspected?.dirCount ?? 0) - dirPreviewList.maxVisibleRows} more items`
                     font.family: Appearance.font.family.monospace
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                     color: root.theme.textMuted
                 }
 
@@ -260,7 +293,7 @@ Rectangle {
                     visible: (root.inspected?.dirCount ?? 0) === 0
                     Layout.alignment: Qt.AlignCenter
                     text: "Empty directory"
-                    font.pixelSize: 12
+                    font.pixelSize: 13
                     color: root.theme.textMuted
                 }
             }
@@ -276,7 +309,7 @@ Rectangle {
 
                 StyledText {
                     text: "Archive Preview"
-                    font.pixelSize: 12
+                    font.pixelSize: 13
                     font.weight: Font.DemiBold
                     color: root.theme.accentSecondary
                 }
@@ -292,14 +325,14 @@ Rectangle {
                         id: archItemRow
                         required property var modelData
                         width: ListView.view.width
-                        height: 22
-                        spacing: 7
+                        height: 24
+                        spacing: 8
 
                         MaterialSymbol {
-                            Layout.preferredWidth: 18
+                            Layout.preferredWidth: 20
                             horizontalAlignment: Text.AlignHCenter
                             text: archItemRow.modelData.isDir ? "folder" : "inventory_2"
-                            iconSize: 15
+                            iconSize: 17
                             color: archItemRow.modelData.isDir ? root.theme.folderIconColor : root.theme.textSecondary
                         }
 
@@ -307,7 +340,7 @@ Rectangle {
                             Layout.fillWidth: true
                             text: archItemRow.modelData.name
                             font.family: Appearance.font.family.monospace
-                            font.pixelSize: 12
+                            font.pixelSize: 13
                             color: root.theme.textPrimary
                             elide: Text.ElideMiddle
                         }
@@ -315,7 +348,7 @@ Rectangle {
                         StyledText {
                             text: archItemRow.modelData.size || ""
                             font.family: Appearance.font.family.monospace
-                            font.pixelSize: 11
+                            font.pixelSize: 12
                             color: root.theme.textMuted
                         }
                     }
@@ -336,7 +369,7 @@ Rectangle {
                 MaterialSymbol {
                     Layout.alignment: Qt.AlignHCenter
                     text: root.hasItem ? root.iconForCategory() : "folder_open"
-                    iconSize: 48
+                    iconSize: 54
                     fill: root.category === "dir" ? 1 : 0
                     color: root.theme.accentPrimary
                 }
@@ -347,7 +380,7 @@ Rectangle {
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignHCenter
                     text: [root.inspected?.mediaArtist, root.inspected?.mediaTitle].filter(Boolean).join(" — ")
-                    font.pixelSize: 13
+                    font.pixelSize: 14
                     font.weight: Font.Medium
                     color: root.theme.textPrimary
                     elide: Text.ElideRight
@@ -363,7 +396,7 @@ Rectangle {
                         return root.inspected?.mime ?? "";
                     }
                     font.family: Appearance.font.family.monospace
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                     color: root.theme.textMuted
                 }
             }
@@ -377,17 +410,17 @@ Rectangle {
                     margins: 8
                 }
                 z: 5
-                width: 32
-                height: 32
+                width: 34
+                height: 34
                 radius: 8
-                color: expandMouse.containsMouse ? root.theme.hoverRowBg : "#A60B0816"
+                color: expandMouse.containsMouse ? root.theme.hoverRowBg : Appearance.glass.popoverBg
                 border.width: 1
                 border.color: expandMouse.containsMouse ? root.theme.accentSecondary : root.theme.dividerColor
 
                 MaterialSymbol {
                     anchors.centerIn: parent
                     text: "open_in_full"
-                    iconSize: 18
+                    iconSize: 20
                     color: expandMouse.containsMouse ? root.theme.accentSecondary : root.theme.textPrimary
                 }
 
@@ -414,8 +447,8 @@ Rectangle {
             visible: root.hasItem
 
             Rectangle {
-                Layout.preferredWidth: 40
-                Layout.preferredHeight: 40
+                Layout.preferredWidth: 44
+                Layout.preferredHeight: 44
                 radius: 9
                 color: root.theme.hoverRowBg
                 border.width: 1
@@ -424,7 +457,7 @@ Rectangle {
                 MaterialSymbol {
                     anchors.centerIn: parent
                     text: root.iconForCategory()
-                    iconSize: 23
+                    iconSize: 25
                     fill: root.category === "dir" ? 1 : 0
                     color: root.category === "dir" ? root.theme.folderIconColor : root.theme.accentPrimary
                 }
@@ -437,7 +470,7 @@ Rectangle {
                 StyledText {
                     Layout.fillWidth: true
                     text: root.inspected?.name ?? ""
-                    font.pixelSize: 16
+                    font.pixelSize: 18
                     font.weight: Font.DemiBold
                     color: root.theme.textPrimary
                     elide: Text.ElideMiddle
@@ -448,7 +481,7 @@ Rectangle {
                     text: root.category === "dir"
                         ? `${root.categoryLabel()} • ${root.inspected?.dirCount ?? 0} items${root.inspected?.dirSizeHuman ? " • " + root.inspected.dirSizeHuman : ""}`
                         : `${root.categoryLabel()} • ${root.inspected?.sizeHuman ?? ""}`
-                    font.pixelSize: 13
+                    font.pixelSize: 14
                     color: root.theme.textSecondary
                     elide: Text.ElideRight
                 }
@@ -462,7 +495,7 @@ Rectangle {
             color: root.theme.dividerColor
         }
 
-        // Metadata Grid (unified 13px typography, no duplicate item count)
+        // Metadata Grid (unified 14px typography, no duplicate item count)
         GridLayout {
             visible: root.hasItem
             Layout.fillWidth: true
@@ -472,26 +505,26 @@ Rectangle {
 
             StyledText {
                 text: "Modified"
-                font.pixelSize: 13
+                font.pixelSize: 14
                 color: root.theme.textMuted
             }
             StyledText {
                 Layout.fillWidth: true
                 text: root.inspected?.modified ?? "—"
-                font.pixelSize: 13
+                font.pixelSize: 14
                 color: root.theme.textPrimary
                 elide: Text.ElideRight
             }
 
             StyledText {
                 text: "Created"
-                font.pixelSize: 13
+                font.pixelSize: 14
                 color: root.theme.textMuted
             }
             StyledText {
                 Layout.fillWidth: true
                 text: root.inspected?.created ?? "—"
-                font.pixelSize: 13
+                font.pixelSize: 14
                 color: root.theme.textPrimary
                 elide: Text.ElideRight
             }
@@ -504,7 +537,7 @@ Rectangle {
                     if (root.category === "text") return "Lines";
                     return "Perms";
                 }
-                font.pixelSize: 13
+                font.pixelSize: 14
                 color: root.theme.textMuted
             }
             StyledText {
@@ -521,14 +554,14 @@ Rectangle {
                     return `mode ${root.inspected?.permissions ?? ""}`;
                 }
                 font.family: Appearance.font.family.monospace
-                font.pixelSize: 13
+                font.pixelSize: 14
                 color: root.theme.textPrimary
                 elide: Text.ElideRight
             }
 
             StyledText {
                 text: root.category === "dir" ? "Total Size" : "Size"
-                font.pixelSize: 13
+                font.pixelSize: 14
                 color: root.theme.textMuted
             }
             StyledText {
@@ -537,7 +570,7 @@ Rectangle {
                     ? (root.inspected?.dirSizeHuman || "—")
                     : (root.inspected?.sizeHuman || "—")
                 font.family: Appearance.font.family.monospace
-                font.pixelSize: 13
+                font.pixelSize: 14
                 color: root.theme.textPrimary
                 elide: Text.ElideRight
             }
@@ -545,7 +578,7 @@ Rectangle {
             StyledText {
                 visible: Boolean(root.inspected?.isSymlink && root.inspected?.symlinkTarget)
                 text: "Target"
-                font.pixelSize: 13
+                font.pixelSize: 14
                 color: root.theme.textMuted
             }
             StyledText {
@@ -553,7 +586,7 @@ Rectangle {
                 Layout.fillWidth: true
                 text: root.inspected?.symlinkTarget ?? ""
                 font.family: Appearance.font.family.monospace
-                font.pixelSize: 13
+                font.pixelSize: 14
                 color: root.theme.accentSecondary
                 elide: Text.ElideMiddle
             }
@@ -590,7 +623,7 @@ Rectangle {
                 delegate: Rectangle {
                     id: actionBtn
                     required property var modelData
-                    readonly property int btnSize: Math.max(30, Math.min(42, Math.floor((root.width - 24 - actionButtonsRow.spacing * (actionButtonsRow.actionList.length - 1)) / actionButtonsRow.actionList.length)))
+                    readonly property int btnSize: Math.max(32, Math.min(44, Math.floor((root.width - 24 - actionButtonsRow.spacing * (actionButtonsRow.actionList.length - 1)) / actionButtonsRow.actionList.length)))
                     Layout.preferredWidth: btnSize
                     Layout.preferredHeight: btnSize
                     radius: btnSize / 2
@@ -605,7 +638,7 @@ Rectangle {
                     MaterialSymbol {
                         anchors.centerIn: parent
                         text: actionBtn.modelData.icon
-                        iconSize: 20
+                        iconSize: 22
                         color: actionBtn.modelData.danger && btnMouse.containsMouse
                             ? root.theme.dangerColor
                             : root.theme.textPrimary

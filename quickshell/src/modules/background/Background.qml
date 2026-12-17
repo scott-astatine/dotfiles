@@ -41,11 +41,19 @@ Variants {
         property int lastWorkspaceId: relevantWindows[relevantWindows.length - 1]?.workspace.id || 10
         property int workspaceChunkSize: Config?.options.bar.workspaces.shown ?? 10
         property int totalWorkspaces: Math.ceil(lastWorkspaceId / workspaceChunkSize) * workspaceChunkSize
-        // Wallpaper
-        property bool wallpaperIsVideo: Config.options.background.wallpaperPath.endsWith(".mp4") || Config.options.background.wallpaperPath.endsWith(".webm") || Config.options.background.wallpaperPath.endsWith(".mkv") || Config.options.background.wallpaperPath.endsWith(".avi") || Config.options.background.wallpaperPath.endsWith(".mov")
+        // Wallpaper (committed Config + non-mutating live preview override)
+        readonly property string committedWallpaperPath: Config.options.background.wallpaperPath || Directories.defaultWallpaperPath
+        readonly property string activeRawPath: (Wallpapers.previewActive && Wallpapers.previewWallpaperPath) ? Wallpapers.previewWallpaperPath : committedWallpaperPath
+        property bool wallpaperIsVideo: activeRawPath.endsWith(".mp4") || activeRawPath.endsWith(".webm") || activeRawPath.endsWith(".mkv") || activeRawPath.endsWith(".avi") || activeRawPath.endsWith(".mov")
+        readonly property bool committedIsVideo: committedWallpaperPath.endsWith(".mp4") || committedWallpaperPath.endsWith(".webm") || committedWallpaperPath.endsWith(".mkv") || committedWallpaperPath.endsWith(".avi") || committedWallpaperPath.endsWith(".mov")
+        readonly property bool videoPlayingUnderneath: !bgRoot.wallpaperSafetyTriggered && !GlobalStates.screenLocked && (
+            (Wallpapers.previewActive && Wallpapers.previewIsVideo && Wallpapers.previewVideoPlaying)
+            || (!Wallpapers.previewActive && bgRoot.committedIsVideo && Wallpapers.activeVideoPlaying)
+        )
         property string wallpaperPath: wallpaperIsVideo
-            ? (Config.options.background.thumbnailPath || Directories.defaultWallpaperPath)
-            : (Config.options.background.wallpaperPath || Directories.defaultWallpaperPath)
+            ? ((Wallpapers.previewActive && Wallpapers.previewThumbnailPath) ? Wallpapers.previewThumbnailPath : (Config.options.background.thumbnailPath || Directories.defaultWallpaperPath))
+            : activeRawPath
+        property string lastRenderedSource: ""
         property bool wallpaperSafetyTriggered: {
             const enabled = Config.options.workSafety.enable.wallpaper;
             const sensitiveWallpaper = (CF.StringUtils.stringListContainsSubstring(wallpaperPath.toLowerCase(), Config.options.workSafety.triggerCondition.fileKeywords));
@@ -138,11 +146,12 @@ Variants {
         property string activeWallpaperSource: bgRoot.wallpaperSafetyTriggered ? "" : (bgRoot.wallpaperPath ? (bgRoot.wallpaperPath.startsWith("file://") ? `${bgRoot.wallpaperPath}?v=${bgRoot.reloadToken}` : `file://${bgRoot.wallpaperPath}?v=${bgRoot.reloadToken}`) : "")
 
         onActiveWallpaperSourceChanged: {
-            prevWallpaper.source = `file://${Directories.previousWallpaperPath}?v=${bgRoot.reloadToken}`;
+            prevWallpaper.source = bgRoot.lastRenderedSource || `file://${Directories.previousWallpaperPath}?v=${bgRoot.reloadToken}`;
             prevWallpaper.opacity = 1.0;
             wallpaper.scale = 1.06;
             wallpaper.opacity = 0;
             wallpaper.source = activeWallpaperSource;
+            bgRoot.lastRenderedSource = activeWallpaperSource;
         }
 
         Item {
@@ -151,7 +160,7 @@ Variants {
             // Previous Wallpaper layer for crossfade
             Image {
                 id: prevWallpaper
-                visible: opacity > 0 && !blurLoader.active
+                visible: opacity > 0 && !blurLoader.active && !bgRoot.videoPlayingUnderneath
                 opacity: 0
                 cache: false
                 smooth: true
@@ -172,7 +181,7 @@ Variants {
             // Main Wallpaper layer with scale & crossfade zoom-out animation
             StyledImage {
                 id: wallpaper
-                visible: opacity > 0 && !blurLoader.active
+                visible: opacity > 0 && !blurLoader.active && !bgRoot.videoPlayingUnderneath
                 opacity: 0
                 scale: 1.0
                 cache: false
@@ -222,7 +231,7 @@ Variants {
                 fillMode: Image.PreserveAspectCrop
 
                 onStatusChanged: {
-                    if (status === Image.Ready && !bgRoot.wallpaperIsVideo) {
+                    if (status === Image.Ready) {
                         wallpaper.opacity = 1.0;
                         wallpaper.scale = 1.0;
                         prevWallpaper.opacity = 0.0;

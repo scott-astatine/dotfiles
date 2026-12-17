@@ -60,8 +60,8 @@ hl.env("XMODIFIERS", "@im=fcitx")
 hl.env("QT_IM_MODULE", "fcitx")
 hl.env("GTK_IM_MODULE", "fcitx")
 hl.env("HYPRCURSOR_SIZE", "48")
-hl.env("HYPRCURSOR_THEME", "Moga-Neon-Blue")
-hl.env("XCURSOR_THEME", "Moga-Neon-Blue")
+hl.env("HYPRCURSOR_THEME", "Moga-Neon-Red")
+hl.env("XCURSOR_THEME", "Moga-Neon-Red")
 hl.env("XCURSOR_SIZE", "48")
 hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
 hl.env("QUICKSHELL_VIRTUAL_ENV", os.getenv("HOME") .. "/.local/share/quickshell-venv")
@@ -84,6 +84,7 @@ hl.on("hyprland.start", function()
 	hl.exec_cmd("~/.local/bin/setwall ~/.cache/current_wallpaper.jpg")
 	hl.exec_cmd("systemctl --user start hyprpolkitagent")
 	hl.exec_cmd("wl-paste --watch cliphist store")
+	hl.exec_cmd("vocalinux")
 	hl.exec_cmd('if [ -n "$HYPR_BLUETOOTH_DEVICE" ]; then bluetoothctl connect "$HYPR_BLUETOOTH_DEVICE"; fi')
 	hl.exec_cmd("gsettings set org.gnome.desktop.interface gtk-color-scheme dark")
 	hl.exec_cmd("fcitx5 -d")
@@ -93,6 +94,9 @@ end)
 ---- LOOK AND FEEL ----
 -----------------------
 hl.config({
+	render = {
+		cm_auto_hdr = 0,
+	},
 	general = {
 		gaps_in = 2,
 		gaps_out = 1,
@@ -122,11 +126,11 @@ hl.config({
 
 		blur = {
 			enabled = true,
-			size = 3,
-			passes = 3,
+			size = 6,
+			passes = 4,
 			ignore_opacity = true,
-			noise = 0,
-			brightness = 0.70,
+			noise = 0.035,
+			brightness = 0.85,
 		},
 	},
 
@@ -191,6 +195,17 @@ hl.device({
 ---- WINDOWS AND WORKSPACES ---
 -------------------------------
 
+-- Keep ChatGPT's transparent voice surface free of compositor effects.
+-- The voice surface and main app share the same window class.
+hl.window_rule({
+	name = "chatgpt-voice-surface",
+	match = { class = "^chatgpt$" },
+	no_blur = true,
+	border_size = 0,
+	rounding = 0,
+	no_shadow = true,
+})
+
 -- XWayland video bridge fixes
 hl.window_rule({
 	name = "xwayland-video-bridge-fixes",
@@ -224,7 +239,13 @@ hl.layer_rule({ name = "anyrun-blur", match = { namespace = "^anyrun$" }, blur =
 hl.layer_rule({ name = "rofi-blur", match = { namespace = "^rofi$" }, blur = true, ignore_alpha = 0.5 })
 
 -- Quickshell Blur & Transparency
-hl.layer_rule({ name = "quickshell-blur", match = { namespace = "^quickshell:.*$" }, blur = true, ignore_alpha = 0.25, xray = true })
+hl.layer_rule({
+	name = "quickshell-blur",
+	match = { namespace = "^quickshell:.*$" },
+	blur = true,
+	ignore_alpha = 0.25,
+	xray = false,
+})
 
 -- Import Keybindings
 require("keybindings")

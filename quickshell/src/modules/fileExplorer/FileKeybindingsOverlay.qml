@@ -22,6 +22,7 @@ Item {
                 { keys: ["j", "k"], desc: "Move cursor down / up" },
                 { keys: ["h", "l", "Enter"], desc: "Parent dir / Open dir or file" },
                 { keys: ["H", "L"], desc: "History back / forward" },
+                { keys: ["go"], desc: "Go to last visited directory (persists across restarts)" },
                 { keys: ["gg", "G"], desc: "Jump to top / bottom" },
                 { keys: ["Ctrl+d", "Ctrl+u"], desc: "Half-page down / up" },
                 { keys: ["gh", "gd", "gD", "gp"], desc: "Places: Home / Downloads / Docs / Pics" },
@@ -48,6 +49,7 @@ Item {
                 { keys: ["/"], desc: "Filter current folder (Esc clears)" },
                 { keys: ["Ctrl+p", "f"], desc: "Recursive fuzzy finder (Ctrl+Enter opens)" },
                 { keys: ["Tab", "P"], desc: "Expand / collapse file & media QuickLook" },
+                { keys: ["+/=", "-", "0"], desc: "Zoom preview image/text in, out, or reset" },
                 { keys: ["."], desc: "Toggle hidden dotfiles" },
                 { keys: ["Ctrl+l"], desc: "Edit path in address bar (Tab completes)" }
             ]
@@ -81,7 +83,7 @@ Item {
                 { keys: [":extract", ":zip <name>"], desc: "Extract archive / Compress selection" },
                 { keys: [":pin", ":unpin"], desc: "Pin or unpin folder in Places" },
                 { keys: [":restore", ":undo"], desc: "Restore Trash items / Undo op" },
-                { keys: [":wallpaper", ":theme"], desc: "Set wallpaper / Toggle glass theme" },
+                { keys: [":wallpaper"], desc: "Set wallpaper" },
                 { keys: [":tabnew", ":nvim", ":q"], desc: "New tab / Open nvim / Close" }
             ]
         }
@@ -91,7 +93,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: 16
-        color: root.theme.cyberpunk ? "#30090614" : ColorUtils.transparentize(Appearance.m3colors.m3scrim, 0.72)
+        color: Appearance.glass.scrim
 
         MouseArea {
             anchors.fill: parent
@@ -108,11 +110,9 @@ Item {
         height: Math.min(parent.height - 52, cardContent.implicitHeight + 36)
         radius: 16
         clip: true
-        color: root.theme.cyberpunk
-            ? "#66130E28"
-            : ColorUtils.transparentize(Appearance.m3colors.m3surfaceContainerLowest, 0.38)
+        color: Appearance.glass.floatingBg
         border.width: 1.5
-        border.color: root.theme.cyberpunk ? "#8838BDF8" : root.theme.accentPrimary
+        border.color: Appearance.glass.border
 
         // Consume clicks inside the glass card
         MouseArea {
@@ -128,11 +128,11 @@ Item {
             gradient: Gradient {
                 GradientStop {
                     position: 0.0
-                    color: root.theme.cyberpunk ? "#26FFFFFF" : "#20FFFFFF"
+                    color: Appearance.glass.specularTop
                 }
                 GradientStop {
                     position: 0.28
-                    color: root.theme.cyberpunk ? "#0AC084FC" : "#08FFFFFF"
+                    color: Appearance.glass.specularMid
                 }
                 GradientStop {
                     position: 1.0
@@ -152,7 +152,7 @@ Item {
                 rightMargin: 16
             }
             height: 1
-            color: "#44FFFFFF"
+            color: Appearance.glass.specularTop
         }
 
         ColumnLayout {
@@ -179,7 +179,7 @@ Item {
                     MaterialSymbol {
                         anchors.centerIn: parent
                         text: "keyboard"
-                        iconSize: 18
+                        iconSize: 20
                         color: root.theme.accentSecondary
                     }
                 }
@@ -189,13 +189,13 @@ Item {
                     StyledText {
                         text: "NEOVIM KEYBINDINGS & COMMANDS"
                         font.family: Appearance.font.family.monospace
-                        font.pixelSize: 14
+                        font.pixelSize: 15
                         font.weight: Font.Bold
                         color: root.theme.textPrimary
                     }
                     StyledText {
                         text: "Modal navigation, file ops, QuickLook, archives & shell actions"
-                        font.pixelSize: 11
+                        font.pixelSize: 12
                         color: root.theme.textMuted
                     }
                 }
@@ -277,7 +277,7 @@ Item {
                     MaterialSymbol {
                         anchors.centerIn: parent
                         text: "close"
-                        iconSize: 17
+                        iconSize: 19
                         color: closeHelpMouse.containsMouse ? root.theme.dangerColor : root.theme.textSecondary
                     }
 
@@ -374,14 +374,14 @@ Item {
 
                 MaterialSymbol {
                     text: secCard.sectionData.icon
-                    iconSize: 15
+                    iconSize: 17
                     color: secCard.theme.accentSecondary
                 }
 
                 StyledText {
                     text: secCard.sectionData.title
                     font.family: Appearance.font.family.monospace
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                     font.weight: Font.Bold
                     color: secCard.theme.accentSecondary
                 }
@@ -414,8 +414,8 @@ Item {
                             delegate: Rectangle {
                                 id: keycapRect
                                 required property string modelData
-                                width: keycapLbl.implicitWidth + 12
-                                height: 22
+                                width: keycapLbl.implicitWidth + 13
+                                height: 24
                                 radius: 5
                                 color: secCard.theme.keycapBg
                                 border.width: 1
@@ -426,7 +426,7 @@ Item {
                                     anchors.centerIn: parent
                                     text: keycapRect.modelData
                                     font.family: Appearance.font.family.monospace
-                                    font.pixelSize: 11
+                                    font.pixelSize: 12
                                     font.weight: Font.DemiBold
                                     color: secCard.theme.accentPrimary
                                 }
@@ -438,7 +438,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignVCenter
                         text: itemRow.modelData.desc
-                        font.pixelSize: 12
+                        font.pixelSize: 13
                         color: secCard.theme.textPrimary
                         wrapMode: Text.WordWrap
                     }

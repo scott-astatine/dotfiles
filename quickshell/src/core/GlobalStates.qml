@@ -36,6 +36,7 @@ Singleton {
     property bool superReleaseMightTrigger: true
     property bool wallpaperSelectorOpen: false
     property bool fileExplorerOpen: false
+    property bool themeInspectorOpen: false
     property bool workspaceShowNumbers: false
 
     onSidebarRightOpenChanged: {

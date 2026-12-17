@@ -172,4 +172,43 @@ Singleton {
 
         return Qt.rgba(clamp01(r), clamp01(g), clamp01(b), overlayOpacity);
     }
+
+    /**
+     * WCAG relative luminance [0, 1] for sRGB Qt color.
+     */
+    function relativeLuminance(color) {
+        const c = Qt.color(color);
+        const lin = v => v <= 0.04045 ? (v / 12.92) : Math.pow((v + 0.055) / 1.055, 2.4);
+        return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+    }
+
+    /**
+     * Alpha-composite fgColor over solid bgColor.
+     */
+    function compositeOver(fgColor, bgColor) {
+        const fg = Qt.color(fgColor);
+        const bg = Qt.color(bgColor);
+        const a = clamp01(fg.a);
+        return Qt.rgba(
+            fg.r * a + bg.r * (1.0 - a),
+            fg.g * a + bg.g * (1.0 - a),
+            fg.b * a + bg.b * (1.0 - a),
+            1.0
+        );
+    }
+
+    /**
+     * WCAG 2.x contrast ratio [1, 21] between two colors (compositing translucent bg over backdrop when supplied).
+     */
+    function contrastRatio(fgColor, bgColor, backdropColor) {
+        const fg = Qt.color(fgColor);
+        const rawBg = Qt.color(bgColor);
+        const effBg = (rawBg.a < 0.999 && backdropColor !== undefined) ? compositeOver(rawBg, backdropColor) : rawBg;
+        const effFg = (fg.a < 0.999) ? compositeOver(fg, effBg) : fg;
+        const l1 = relativeLuminance(effFg);
+        const l2 = relativeLuminance(effBg);
+        const hi = Math.max(l1, l2);
+        const lo = Math.min(l1, l2);
+        return (hi + 0.05) / (lo + 0.05);
+    }
 }

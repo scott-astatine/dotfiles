@@ -40,6 +40,9 @@ Singleton {
     property string conflictCachePath: FileUtils.trimFileProtocol(`${Directories.cache}/conflict-killer`)
     property string notificationsPath: FileUtils.trimFileProtocol(`${Directories.cache}/notifications/notifications.json`)
     property string generatedMaterialThemePath: FileUtils.trimFileProtocol(`${Directories.state}/user/generated/colors.json`)
+    property string generatedThemeStatePath: FileUtils.trimFileProtocol(`${Directories.state}/user/generated/theme_state.json`)
+    property string generatedLastValidThemeStatePath: FileUtils.trimFileProtocol(`${Directories.state}/user/generated/last_valid_theme_state.json`)
+    property string generatedPreviousValidThemeStatePath: FileUtils.trimFileProtocol(`${Directories.state}/user/generated/previous_valid_theme_state.json`)
     property string generatedWallpaperCategoryPath: FileUtils.trimFileProtocol(`${Directories.state}/user/generated/wallpaper/category.txt`)
     property string cliphistDecode: `${Directories.privateTempRoot}/quickshell/media/cliphist`
     property string screenshotTemp: `${Directories.privateTempRoot}/quickshell/media/screenshot`

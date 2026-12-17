@@ -54,7 +54,7 @@ Rectangle {
                     }
 
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 36
+                    Layout.preferredHeight: 40
                     radius: 8
                     border.width: isActive ? 1 : 0
                     border.color: isActive ? root.theme.activeRowBorder : "transparent"
@@ -84,10 +84,10 @@ Rectangle {
                         spacing: 10
 
                         MaterialSymbol {
-                            Layout.preferredWidth: 22
+                            Layout.preferredWidth: 24
                             horizontalAlignment: Text.AlignHCenter
                             text: placeItem.modelData.icon
-                            iconSize: 20
+                            iconSize: 22
                             fill: placeItem.isActive ? 1 : 0
                             color: placeItem.isActive ? root.theme.accentPrimary : root.theme.textSecondary
                         }
@@ -95,7 +95,7 @@ Rectangle {
                         StyledText {
                             Layout.fillWidth: true
                             text: placeItem.modelData.label
-                            font.pixelSize: 14
+                            font.pixelSize: 15
                             font.weight: placeItem.isActive ? Font.DemiBold : Font.Normal
                             color: placeItem.isActive ? root.theme.textPrimary : root.theme.textSecondary
                             elide: Text.ElideRight
@@ -105,7 +105,7 @@ Rectangle {
                             visible: Boolean(placeItem.modelData.shortcut)
                             text: placeItem.modelData.shortcut
                             font.family: Appearance.font.family.monospace
-                            font.pixelSize: 11
+                            font.pixelSize: 12
                             color: placeItem.isActive ? root.theme.accentSecondary : root.theme.textMuted
                             opacity: placeMouse.containsMouse || placeItem.isActive ? 0.95 : 0.65
                         }
@@ -113,7 +113,7 @@ Rectangle {
                         MaterialSymbol {
                             visible: Boolean(placeItem.modelData.pinned) && (placeMouse.containsMouse || unpinMouse.containsMouse)
                             text: "close"
-                            iconSize: 14
+                            iconSize: 16
                             color: unpinMouse.containsMouse ? root.theme.dangerColor : root.theme.textMuted
 
                             MouseArea {
@@ -156,7 +156,7 @@ Rectangle {
 
             StyledText {
                 text: "Devices"
-                font.pixelSize: 12
+                font.pixelSize: 13
                 font.weight: Font.DemiBold
                 color: root.theme.textSecondary
             }
@@ -169,7 +169,7 @@ Rectangle {
                     required property var modelData
                     readonly property bool isCurrentMount: root.currentPath === modelData.mount
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 40
+                    Layout.preferredHeight: 44
                     radius: 7
                     color: devMouse.containsMouse ? root.theme.hoverRowBg : "transparent"
 
@@ -182,10 +182,10 @@ Rectangle {
                         spacing: 9
 
                         MaterialSymbol {
-                            Layout.preferredWidth: 22
+                            Layout.preferredWidth: 24
                             horizontalAlignment: Text.AlignHCenter
                             text: devItem.modelData.mount === "/" ? "hard_drive" : "storage"
-                            iconSize: 21
+                            iconSize: 23
                             color: devItem.isCurrentMount ? root.theme.accentSecondary : root.theme.textSecondary
                         }
 
@@ -199,7 +199,7 @@ Rectangle {
 
                                 StyledText {
                                     text: devItem.modelData.label
-                                    font.pixelSize: 12
+                                    font.pixelSize: 13
                                     font.weight: Font.Medium
                                     color: root.theme.textPrimary
                                     elide: Text.ElideRight
@@ -210,7 +210,7 @@ Rectangle {
                                 StyledText {
                                     text: devItem.modelData.freeHuman
                                     font.family: Appearance.font.family.monospace
-                                    font.pixelSize: 11
+                                    font.pixelSize: 12
                                     color: root.theme.textSecondary
                                 }
                             }
@@ -259,7 +259,7 @@ Rectangle {
                 StyledText {
                     text: "DISK I/O"
                     font.family: Appearance.font.family.monospace
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                     font.weight: Font.DemiBold
                     color: root.theme.textMuted
                 }
@@ -269,7 +269,7 @@ Rectangle {
                 StyledText {
                     text: "LIVE"
                     font.family: Appearance.font.family.monospace
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                     color: root.theme.accentSecondary
                 }
             }

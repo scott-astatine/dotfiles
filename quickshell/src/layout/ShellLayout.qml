@@ -3,7 +3,6 @@ import "../components"
 import Quickshell
 import "../core"
 
-import "../theme"
 import "../modules/background"
 import "../modules/statusbar"
 import "../modules/cheatsheet"
@@ -22,6 +21,7 @@ import "../modules/sessionScreen"
 import "../modules/drawers/right"
 import "../modules/overlay"
 import "../modules/dialogs"
+import "../modules/themeInspector"
 import "../modules/wallpaper"
 import "../modules/fileExplorer"
 
@@ -48,5 +48,6 @@ Scope {
     SessionScreen {}
     SidebarRight {}
     StandaloneDialogs {}
+    ThemeInspector {}
     WallpaperSelector {}
 }

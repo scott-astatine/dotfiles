@@ -9,6 +9,8 @@ import "./functions"
 Singleton {
     id: root
     property QtObject m3colors
+    property QtObject semantic
+    property QtObject glass
     property QtObject animation
     property QtObject animationCurves
     property QtObject colors
@@ -17,25 +19,19 @@ Singleton {
     property QtObject sizes
     property string syntaxHighlightingTheme
 
-    // Transparency. The quadratic functions were derived from analysis of hand-picked transparency values.
-    ColorQuantizer {
-        id: wallColorQuant
-        property string wallpaperPath: Config.options.background.wallpaperPath || Directories.defaultWallpaperPath
-        property bool wallpaperIsVideo: wallpaperPath.endsWith(".mp4") || wallpaperPath.endsWith(".webm") || wallpaperPath.endsWith(".mkv") || wallpaperPath.endsWith(".avi") || wallpaperPath.endsWith(".mov")
-        source: Qt.resolvedUrl(wallpaperIsVideo
-            ? (Config.options.background.thumbnailPath || Directories.defaultWallpaperPath)
-            : wallpaperPath)
-        depth: 0 // 2^0 = 1 color
-        rescaleSize: 10
+    // Wallpaper composition vibrancy [0..1] supplied atomically by PaletteManager (no redundant QML ColorQuantizer)
+    property real wallpaperVibrancy: 0.50
+    property real autoBackgroundTransparency: {
+        const x = wallpaperVibrancy;
+        const y = 0.5768 * (x * x) - 0.759 * x + 0.2896;
+        return Math.max(0.38, Math.min(0.60, y + 0.34)) - 0.10 * (m3colors.darkmode ? 0 : 1);
     }
-    property real wallpaperVibrancy: (wallColorQuant.colors[0]?.hslSaturation + wallColorQuant.colors[0]?.hslLightness) / 2
-    property real autoBackgroundTransparency: 0.45
-    property real autoContentTransparency: 0.65
-    property real backgroundTransparency: Config?.options.appearance.transparency.enable ? Config?.options.appearance.transparency.automatic ? autoBackgroundTransparency : Config?.options.appearance.transparency.backgroundTransparency : 0
-    property real contentTransparency: Config?.options.appearance.transparency.automatic ? autoContentTransparency : Config?.options.appearance.transparency.contentTransparency
+    property real autoContentTransparency: 0.62
+    property real backgroundTransparency: Config?.options.appearance.transparency.enable ? (Config?.options.appearance.transparency.automatic ? autoBackgroundTransparency : Config?.options.appearance.transparency.backgroundTransparency) : 0
+    property real contentTransparency: Config?.options.appearance.transparency.enable ? (Config?.options.appearance.transparency.automatic ? autoContentTransparency : Config?.options.appearance.transparency.contentTransparency) : 0
 
     m3colors: QtObject {
-        property bool darkmode: true
+        readonly property bool darkmode: true
         property bool transparent: false
         property color m3background: "#141313"
         property color m3onBackground: "#e6e1e1"
@@ -108,14 +104,80 @@ Singleton {
         property color term15: "#221A1A"
     }
 
+    semantic: QtObject {
+        // Foundation
+        property color background: "#0f1014"
+        property color surface: "#15161b"
+        property color elevatedSurface: "#22242c"
+        property color surfaceSecondary: "#1c1d24"
+        property color floatingPanel: "#191a21"
+        property color border: "#3d404c"
+        property color divider: "#2d2f39"
+        // Accent
+        property color primary: "#8fb4e8"
+        property color secondary: "#a4b8d8"
+        property color tertiary: "#b5a7df"
+        property color mutedAccent: "#6b7d9a"
+        property color accentForeground: "#0d131c"
+        property color selectionBg: "#283952"
+        property color selectionFg: "#e9eff8"
+        property color hoverBg: "#282a34"
+        property color focusIndicator: "#9bc1f5"
+        // Typography
+        property color textPrimary: "#e8ebf2"
+        property color textSecondary: "#bcc2cf"
+        property color textMuted: "#8d94a4"
+        property color textDisabled: "#5d6270"
+        property color textInverse: "#171920"
+        // Semantic Status (hue-guarded & distinct from accent; *Fg avoids QML on<Prop> signal clashes)
+        property color success: "#78c885"
+        property color successFg: "#0b140d"
+        property color successContainer: "#183c1f"
+        property color successContainerFg: "#ddeddf"
+        property color warning: "#f2b84b"
+        property color warningFg: "#181105"
+        property color warningContainer: "#4a3305"
+        property color warningContainerFg: "#f4e7cf"
+        property color error: "#f27e76"
+        property color errorFg: "#1c0d0c"
+        property color errorContainer: "#541918"
+        property color errorContainerFg: "#f8e2df"
+        property color info: "#58bdf5"
+        property color infoFg: "#08141b"
+        property color infoContainer: "#0b364f"
+        property color infoContainerFg: "#daeef9"
+        property color destructive: "#ff6b81"
+        property color destructiveFg: "#1d0b0e"
+        property color destructiveContainer: "#561220"
+        property color destructiveContainerFg: "#fae1e5"
+    }
+
+    glass: QtObject {
+        property color panelBg: "#750f1014"
+        property color cardBg: "#571a1b22"
+        property color centerBg: "#3d0f1014"
+        property color expandedViewportBg: "#4715161b"
+        property color floatingBg: "#80191a21"
+        property color expandedPanelBg: "#700f1014"
+        property color popoverBg: "#a322242c"
+        property color inputBg: "#6b1c1d24"
+        property color keycapBg: "#8f22242c"
+        property color keycapBorder: "#7a5e6372"
+        property color divider: "#29e8ebf2"
+        property color border: "#3de8ebf2"
+        property color specularTop: "#2effffff"
+        property color specularMid: "#0f8fb4e8"
+        property color scrim: "#6b07070b"
+    }
+
     colors: QtObject {
         property color colSubtext: m3colors.m3outline
         // Layer 0
         property color colLayer0Base: ColorUtils.mix(m3colors.m3background, m3colors.m3primary, Config.options.appearance.extraBackgroundTint ? 0.99 : 1)
         property color colLayer0: ColorUtils.transparentize(colLayer0Base, root.backgroundTransparency)
         property color colOnLayer0: m3colors.m3onBackground
-        property color colLayer0Hover: ColorUtils.transparentize(ColorUtils.mix(colLayer0, colOnLayer0, 0.9, root.contentTransparency))
-        property color colLayer0Active: ColorUtils.transparentize(ColorUtils.mix(colLayer0, colOnLayer0, 0.8, root.contentTransparency))
+        property color colLayer0Hover: ColorUtils.transparentize(ColorUtils.mix(colLayer0, colOnLayer0, 0.9), root.contentTransparency)
+        property color colLayer0Active: ColorUtils.transparentize(ColorUtils.mix(colLayer0, colOnLayer0, 0.8), root.contentTransparency)
         property color colLayer0Border: ColorUtils.mix(root.m3colors.m3outlineVariant, colLayer0, 0.4)
         // Layer 1
         property color colLayer1Base: m3colors.m3surfaceContainerLow

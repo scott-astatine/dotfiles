@@ -100,7 +100,7 @@ Item {
         width: Math.min(parent.width - 64, 720)
         height: Math.min(parent.height - 64, 490)
         radius: 12
-        color: root.theme.cyberpunk ? "#E4120D24" : root.theme.tooltipBg
+        color: root.theme.tooltipBg
         border.width: 1.5
         border.color: root.theme.accentSecondary
 

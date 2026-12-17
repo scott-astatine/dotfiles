@@ -7,7 +7,6 @@
 ////@ pragma Env QT_SCALE_FACTOR=1
 
 // NovaShell Entry Point - Clean Architecture & Reactive UI Layout
-import "src/theme"
 import "src/layout"
 import "src/services"
 import "src/components"
@@ -26,7 +25,7 @@ ShellRoot {
     ReloadPopup {}
 
     Component.onCompleted: { 
-        MaterialThemeLoader.reapplyTheme();
+        PaletteManager.reapplyTheme();
         Hyprsunset.load();
         ConflictKiller.load();
         Cliphist.refresh();

@@ -13,8 +13,9 @@ Rectangle {
     required property var inspected
     required property int currentIndex
     required property int totalCount
-
-    property bool zoomFull: false
+    required property real textZoom
+    required property real imageZoom
+    required property bool imageFit
 
     signal collapse()
     signal prevItem()
@@ -22,6 +23,13 @@ Rectangle {
     signal openInNvim()
     signal openExternal()
     signal copyPath()
+    signal zoomInRequested()
+    signal zoomOutRequested()
+    signal zoomResetRequested()
+    signal toggleFitRequested()
+
+    readonly property int computedTextSize: Math.max(10, Math.min(36, Math.round(15 * root.textZoom)))
+    readonly property int computedLineHeight: Math.max(computedTextSize + 9, 24)
 
     readonly property bool hasItem: Boolean(inspected && inspected.exists && !inspected.isDir)
     readonly property string category: inspected?.category ?? ""
@@ -37,20 +45,29 @@ Rectangle {
     readonly property bool hasRichLines: Boolean(category === "text" && Array.isArray(inspected?.textHtmlLines) && inspected.textHtmlLines.length > 0)
 
     onInspectedChanged: {
-        zoomFull = false;
         if (textListView.count > 0) textListView.positionViewAtBeginning();
         if (archExpandedList.count > 0) archExpandedList.positionViewAtBeginning();
+        if (imgFlickable.contentWidth > 0) {
+            imgFlickable.contentX = 0;
+            imgFlickable.contentY = 0;
+        }
+    }
+
+    function panHorizontal(stepCount) {
+        if (root.hasImagePreview && !root.imageFit) {
+            imgFlickable.contentX = Math.max(0, Math.min(Math.max(0, imgFlickable.contentWidth - imgFlickable.width), imgFlickable.contentX + stepCount * 48));
+        }
     }
 
     function scrollStep(linesDelta) {
         if (category === "text") {
-            const targetY = Math.max(0, Math.min(textListView.contentHeight - textListView.height, textListView.contentY + linesDelta * 20));
+            const targetY = Math.max(0, Math.min(Math.max(0, textListView.contentHeight - textListView.height), textListView.contentY + linesDelta * root.computedLineHeight));
             textListView.contentY = targetY;
         } else if (category === "archive") {
-            const targetY = Math.max(0, Math.min(archExpandedList.contentHeight - archExpandedList.height, archExpandedList.contentY + linesDelta * 24));
+            const targetY = Math.max(0, Math.min(Math.max(0, archExpandedList.contentHeight - archExpandedList.height), archExpandedList.contentY + linesDelta * 26));
             archExpandedList.contentY = targetY;
-        } else if (root.hasImagePreview && zoomFull) {
-            const targetY = Math.max(0, Math.min(imgFlickable.contentHeight - imgFlickable.height, imgFlickable.contentY + linesDelta * 32));
+        } else if (root.hasImagePreview && !root.imageFit) {
+            const targetY = Math.max(0, Math.min(Math.max(0, imgFlickable.contentHeight - imgFlickable.height), imgFlickable.contentY + linesDelta * 48));
             imgFlickable.contentY = targetY;
         }
     }
@@ -99,7 +116,7 @@ Rectangle {
         // 1. Expanded Header Toolbar
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 46
+            Layout.preferredHeight: 50
             radius: 9
             color: root.theme.expandedViewportBg
             border.width: 1
@@ -115,13 +132,13 @@ Rectangle {
 
                 MaterialSymbol {
                     text: root.iconForCategory()
-                    iconSize: 22
+                    iconSize: 24
                     color: root.theme.accentPrimary
                 }
 
                 StyledText {
                     text: root.inspected?.name ?? ""
-                    font.pixelSize: 15
+                    font.pixelSize: 16
                     font.weight: Font.DemiBold
                     color: root.theme.textPrimary
                     elide: Text.ElideMiddle
@@ -129,7 +146,7 @@ Rectangle {
                 }
 
                 Rectangle {
-                    Layout.preferredHeight: 24
+                    Layout.preferredHeight: 26
                     Layout.preferredWidth: metaPillText.implicitWidth + 16
                     radius: 6
                     color: root.theme.expandedCardBg
@@ -157,7 +174,7 @@ Rectangle {
                             return `${item.mime ?? ""} • ${item.sizeHuman ?? ""}`;
                         }
                         font.family: Appearance.font.family.monospace
-                        font.pixelSize: 12
+                        font.pixelSize: 13
                         color: root.theme.accentSecondary
                     }
                 }
@@ -168,21 +185,21 @@ Rectangle {
                     visible: root.totalCount > 0
                     text: `${root.currentIndex + 1} / ${root.totalCount}`
                     font.family: Appearance.font.family.monospace
-                    font.pixelSize: 12
+                    font.pixelSize: 13
                     color: root.theme.textMuted
                 }
 
                 // Prev / Next file buttons
                 Rectangle {
-                    Layout.preferredWidth: 28
-                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
                     radius: 7
                     color: prevItemMouse.containsMouse ? root.theme.hoverRowBg : "transparent"
 
                     MaterialSymbol {
                         anchors.centerIn: parent
                         text: "chevron_left"
-                        iconSize: 18
+                        iconSize: 20
                         color: root.theme.textPrimary
                     }
                     CyberToolTip {
@@ -200,15 +217,15 @@ Rectangle {
                 }
 
                 Rectangle {
-                    Layout.preferredWidth: 28
-                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
                     radius: 7
                     color: nextItemMouse.containsMouse ? root.theme.hoverRowBg : "transparent"
 
                     MaterialSymbol {
                         anchors.centerIn: parent
                         text: "chevron_right"
-                        iconSize: 18
+                        iconSize: 20
                         color: root.theme.textPrimary
                     }
                     CyberToolTip {
@@ -225,61 +242,127 @@ Rectangle {
                     }
                 }
 
-                // Image / Media Thumbnail Fit / 100% Zoom Toggle
-                Rectangle {
-                    visible: root.hasImagePreview
-                    Layout.preferredHeight: 28
-                    Layout.preferredWidth: zoomPillRow.implicitWidth + 12
-                    radius: 7
-                    color: root.zoomFull || zoomMouse.containsMouse ? root.theme.hoverRowBg : root.theme.expandedCardBg
-                    border.width: 1
-                    border.color: root.zoomFull ? root.theme.accentSecondary : root.theme.dividerColor
+                // Zoom Controls (- / FIT or % / +) for Images, Text & Archive preview
+                RowLayout {
+                    visible: root.hasImagePreview || root.category === "text"
+                    spacing: 4
 
-                    RowLayout {
-                        id: zoomPillRow
-                        anchors.centerIn: parent
-                        spacing: 4
+                    Rectangle {
+                        Layout.preferredWidth: 28
+                        Layout.preferredHeight: 30
+                        radius: 7
+                        color: zoomOutMouse.containsMouse ? root.theme.hoverRowBg : root.theme.expandedCardBg
+                        border.width: 1
+                        border.color: zoomOutMouse.containsMouse ? root.theme.accentSecondary : root.theme.dividerColor
 
                         MaterialSymbol {
-                            text: root.zoomFull ? "zoom_out_map" : "fit_screen"
-                            iconSize: 15
-                            color: root.zoomFull ? root.theme.accentSecondary : root.theme.textPrimary
-                        }
-                        StyledText {
-                            text: root.zoomFull ? "100%" : "FIT"
-                            font.family: Appearance.font.family.monospace
-                            font.pixelSize: 10
-                            font.weight: Font.DemiBold
+                            anchors.centerIn: parent
+                            text: "remove"
+                            iconSize: 16
                             color: root.theme.textPrimary
+                        }
+                        CyberToolTip {
+                            theme: root.theme
+                            shown: zoomOutMouse.containsMouse
+                            text: "Zoom out (-)"
+                        }
+                        MouseArea {
+                            id: zoomOutMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.zoomOutRequested()
                         }
                     }
 
-                    CyberToolTip {
-                        theme: root.theme
-                        shown: zoomMouse.containsMouse
-                        text: "Toggle Fit / 100% zoom (z)"
+                    Rectangle {
+                        Layout.preferredHeight: 30
+                        Layout.preferredWidth: zoomPillRow.implicitWidth + 14
+                        radius: 7
+                        color: (!root.hasImagePreview && Math.abs(root.textZoom - 1.0) > 0.01) || (root.hasImagePreview && !root.imageFit) || zoomMouse.containsMouse
+                            ? root.theme.hoverRowBg
+                            : root.theme.expandedCardBg
+                        border.width: 1
+                        border.color: (!root.hasImagePreview && Math.abs(root.textZoom - 1.0) > 0.01) || (root.hasImagePreview && !root.imageFit)
+                            ? root.theme.accentSecondary
+                            : root.theme.dividerColor
+
+                        RowLayout {
+                            id: zoomPillRow
+                            anchors.centerIn: parent
+                            spacing: 5
+
+                            MaterialSymbol {
+                                text: root.hasImagePreview ? (root.imageFit ? "fit_screen" : "zoom_in") : "format_size"
+                                iconSize: 16
+                                color: root.theme.accentSecondary
+                            }
+                            StyledText {
+                                text: root.hasImagePreview
+                                    ? (root.imageFit ? "FIT" : `${Math.round(root.imageZoom * 100)}%`)
+                                    : `${Math.round(root.textZoom * 100)}%`
+                                font.family: Appearance.font.family.monospace
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                                color: root.theme.textPrimary
+                            }
+                        }
+
+                        CyberToolTip {
+                            theme: root.theme
+                            shown: zoomMouse.containsMouse
+                            text: root.hasImagePreview ? "Toggle Fit / Zoom (z) • Reset (0)" : "Reset text zoom (0)"
+                        }
+                        MouseArea {
+                            id: zoomMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.hasImagePreview ? root.toggleFitRequested() : root.zoomResetRequested()
+                        }
                     }
-                    MouseArea {
-                        id: zoomMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: root.zoomFull = !root.zoomFull
+
+                    Rectangle {
+                        Layout.preferredWidth: 28
+                        Layout.preferredHeight: 30
+                        radius: 7
+                        color: zoomInMouse.containsMouse ? root.theme.hoverRowBg : root.theme.expandedCardBg
+                        border.width: 1
+                        border.color: zoomInMouse.containsMouse ? root.theme.accentSecondary : root.theme.dividerColor
+
+                        MaterialSymbol {
+                            anchors.centerIn: parent
+                            text: "add"
+                            iconSize: 16
+                            color: root.theme.textPrimary
+                        }
+                        CyberToolTip {
+                            theme: root.theme
+                            shown: zoomInMouse.containsMouse
+                            text: "Zoom in (+ / =)"
+                        }
+                        MouseArea {
+                            id: zoomInMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: root.zoomInRequested()
+                        }
                     }
                 }
 
                 // Edit in nvim
                 Rectangle {
                     visible: root.category === "text"
-                    Layout.preferredWidth: 28
-                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
                     radius: 7
                     color: nvimBtnMouse.containsMouse ? root.theme.hoverRowBg : "transparent"
 
                     MaterialSymbol {
                         anchors.centerIn: parent
                         text: "edit_note"
-                        iconSize: 18
+                        iconSize: 20
                         color: root.theme.textPrimary
                     }
                     CyberToolTip {
@@ -298,15 +381,15 @@ Rectangle {
 
                 // Copy path
                 Rectangle {
-                    Layout.preferredWidth: 28
-                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
                     radius: 7
                     color: copyBtnMouse.containsMouse ? root.theme.hoverRowBg : "transparent"
 
                     MaterialSymbol {
                         anchors.centerIn: parent
                         text: "content_copy"
-                        iconSize: 16
+                        iconSize: 18
                         color: root.theme.textPrimary
                     }
                     CyberToolTip {
@@ -325,15 +408,15 @@ Rectangle {
 
                 // Open externally
                 Rectangle {
-                    Layout.preferredWidth: 28
-                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
                     radius: 7
                     color: extBtnMouse.containsMouse ? root.theme.hoverRowBg : "transparent"
 
                     MaterialSymbol {
                         anchors.centerIn: parent
                         text: "open_in_new"
-                        iconSize: 17
+                        iconSize: 19
                         color: root.theme.textPrimary
                     }
                     CyberToolTip {
@@ -352,15 +435,15 @@ Rectangle {
 
                 // Collapse
                 Rectangle {
-                    Layout.preferredWidth: 28
-                    Layout.preferredHeight: 28
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
                     radius: 7
                     color: collapseBtnMouse.containsMouse ? root.theme.dangerBg : "transparent"
 
                     MaterialSymbol {
                         anchors.centerIn: parent
                         text: "close_fullscreen"
-                        iconSize: 17
+                        iconSize: 19
                         color: collapseBtnMouse.containsMouse ? root.theme.dangerColor : root.theme.textSecondary
                     }
                     CyberToolTip {
@@ -395,7 +478,7 @@ Rectangle {
                 anchors.fill: parent
 
                 Image {
-                    visible: !root.zoomFull
+                    visible: root.imageFit
                     anchors {
                         fill: parent
                         margins: 12
@@ -410,17 +493,27 @@ Rectangle {
                     MouseArea {
                         anchors.fill: parent
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.zoomFull = true
+                        onClicked: root.toggleFitRequested()
                     }
                 }
 
                 Flickable {
                     id: imgFlickable
-                    visible: root.zoomFull
+                    visible: !root.imageFit
                     anchors.fill: parent
                     clip: true
-                    contentWidth: Math.max(width, fullImg.implicitWidth)
-                    contentHeight: Math.max(height, fullImg.implicitHeight)
+                    readonly property real fitRatio: {
+                        const iw = Math.max(1, fullImg.implicitWidth);
+                        const ih = Math.max(1, fullImg.implicitHeight);
+                        return Math.min(
+                            Math.max(1, imgFlickable.width - 24) / iw,
+                            Math.max(1, imgFlickable.height - 24) / ih
+                        );
+                    }
+                    readonly property int zoomedW: Math.max(64, Math.round(Math.max(1, fullImg.implicitWidth) * fitRatio * root.imageZoom))
+                    readonly property int zoomedH: Math.max(64, Math.round(Math.max(1, fullImg.implicitHeight) * fitRatio * root.imageZoom))
+                    contentWidth: Math.max(width, zoomedW + 24)
+                    contentHeight: Math.max(height, zoomedH + 24)
                     boundsBehavior: Flickable.StopAtBounds
 
                     ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
@@ -428,22 +521,27 @@ Rectangle {
 
                     Image {
                         id: fullImg
-                        anchors.centerIn: parent
+                        x: Math.round((imgFlickable.contentWidth - width) * 0.5)
+                        y: Math.round((imgFlickable.contentHeight - height) * 0.5)
+                        width: imgFlickable.zoomedW
+                        height: imgFlickable.zoomedH
                         asynchronous: true
                         cache: false
+                        sourceSize.width: Math.min(3840, Math.max(1920, imgFlickable.zoomedW))
+                        sourceSize.height: Math.min(2160, Math.max(1080, imgFlickable.zoomedH))
                         fillMode: Image.PreserveAspectFit
-                        source: (root.hasImagePreview && root.zoomFull) ? root.previewImageSource : ""
+                        source: (root.hasImagePreview && !root.imageFit) ? root.previewImageSource : ""
 
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.zoomFull = false
+                            onClicked: root.toggleFitRequested()
                         }
                     }
                 }
             }
 
-            // TEXT / CODE VIEWER (virtualized numbered lines)
+            // TEXT / CODE VIEWER (virtualized numbered lines, zoomable)
             ColumnLayout {
                 visible: root.hasItem && root.category === "text"
                 anchors.fill: parent
@@ -465,29 +563,30 @@ Rectangle {
                         id: lineRow
                         required property string modelData
                         required property int index
+                        readonly property int numWidth: Math.max(48, Math.round(root.computedTextSize * 3.4))
                         width: ListView.view.width - 14
-                        height: Math.max(22, codeText.implicitHeight + 3)
+                        height: Math.max(root.computedLineHeight, codeText.implicitHeight + 4)
                         spacing: 12
 
                         Text {
-                            width: 48
+                            width: lineRow.numWidth
                             horizontalAlignment: Text.AlignRight
                             text: String(lineRow.index + 1)
                             font.family: Appearance.font.family.monospace
-                            font.pixelSize: 13
+                            font.pixelSize: root.computedTextSize
                             color: root.theme.textMuted
                             opacity: 0.78
                         }
 
                         TextEdit {
                             id: codeText
-                            width: Math.max(100, lineRow.width - 70)
+                            width: Math.max(100, lineRow.width - lineRow.numWidth - 22)
                             readOnly: true
                             selectByMouse: true
                             textFormat: root.hasRichLines ? TextEdit.RichText : TextEdit.PlainText
                             text: root.hasRichLines ? (`<p style="margin:0;white-space:pre-wrap;">${lineRow.modelData}</p>`) : lineRow.modelData
                             font.family: Appearance.font.family.monospace
-                            font.pixelSize: 13
+                            font.pixelSize: root.computedTextSize
                             color: root.theme.textPrimary
                             selectionColor: root.theme.activeRowStart
                             wrapMode: TextEdit.WrapAnywhere
@@ -498,7 +597,7 @@ Rectangle {
                 Rectangle {
                     visible: Boolean(root.inspected?.textTruncated)
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 28
+                    Layout.preferredHeight: 30
                     color: root.theme.expandedCardBg
                     border.width: 1
                     border.color: root.theme.dividerColor
@@ -507,7 +606,7 @@ Rectangle {
                         anchors.centerIn: parent
                         text: `Showing first 400 of ${root.inspected?.lineCount ?? 0} lines — press 'e' to open full file in nvim`
                         font.family: Appearance.font.family.monospace
-                        font.pixelSize: 11
+                        font.pixelSize: 12
                         color: root.theme.accentSecondary
                     }
                 }
@@ -532,12 +631,12 @@ Rectangle {
                     id: expArchRow
                     required property var modelData
                     width: ListView.view.width - 10
-                    height: 24
+                    height: 26
                     spacing: 10
 
                     MaterialSymbol {
                         text: expArchRow.modelData.isDir ? "folder" : "inventory_2"
-                        iconSize: 15
+                        iconSize: 17
                         color: expArchRow.modelData.isDir ? root.theme.folderIconColor : root.theme.textSecondary
                     }
 
@@ -545,7 +644,7 @@ Rectangle {
                         Layout.fillWidth: true
                         text: expArchRow.modelData.name
                         font.family: Appearance.font.family.monospace
-                        font.pixelSize: 11
+                        font.pixelSize: 13
                         color: root.theme.textPrimary
                         elide: Text.ElideMiddle
                     }
@@ -553,7 +652,7 @@ Rectangle {
                     StyledText {
                         text: expArchRow.modelData.size || ""
                         font.family: Appearance.font.family.monospace
-                        font.pixelSize: 11
+                        font.pixelSize: 12
                         color: root.theme.textMuted
                     }
                 }
@@ -568,7 +667,7 @@ Rectangle {
                 MaterialSymbol {
                     Layout.alignment: Qt.AlignHCenter
                     text: root.hasItem ? root.iconForCategory() : "draft"
-                    iconSize: 64
+                    iconSize: 70
                     color: root.theme.accentPrimary
                 }
 
@@ -576,7 +675,7 @@ Rectangle {
                     visible: Boolean(root.inspected?.mediaTitle)
                     Layout.alignment: Qt.AlignHCenter
                     text: [root.inspected?.mediaArtist, root.inspected?.mediaTitle].filter(Boolean).join(" — ")
-                    font.pixelSize: 15
+                    font.pixelSize: 16
                     font.weight: Font.Medium
                     color: root.theme.textPrimary
                 }
@@ -585,7 +684,7 @@ Rectangle {
                     visible: Boolean(root.inspected?.mediaAlbum)
                     Layout.alignment: Qt.AlignHCenter
                     text: root.inspected?.mediaAlbum ?? ""
-                    font.pixelSize: 13
+                    font.pixelSize: 14
                     color: root.theme.textSecondary
                 }
 
@@ -599,7 +698,7 @@ Rectangle {
                         return root.inspected?.mime ?? "";
                     }
                     font.family: Appearance.font.family.monospace
-                    font.pixelSize: 12
+                    font.pixelSize: 13
                     color: root.theme.textSecondary
                 }
             }
@@ -608,15 +707,15 @@ Rectangle {
         // 3. Expanded Preview Keybind Hint Strip
         RowLayout {
             Layout.fillWidth: true
-            Layout.preferredHeight: 22
+            Layout.preferredHeight: 24
             spacing: 12
 
             StyledText {
                 text: root.hasImagePreview
-                    ? "Click or 'z': Fit / 100%   •   Left/Right or N/n: Prev/Next file   •   o: Open externally   •   Tab / Esc: Collapse"
-                    : "j/k: Scroll   •   Ctrl+d/u: Page   •   gg/G: Top/End   •   Left/Right or N/n: Prev/Next file   •   e: Open in nvim   •   Tab / Esc: Collapse"
+                    ? "- / +=: Zoom   •   0: Reset   •   Click or 'z': Fit/200%   •   h/j/k/l: Pan   •   Left/Right or N/n: Prev/Next   •   Tab/Esc: Collapse"
+                    : "- / +=: Font Size   •   0: Reset   •   j/k: Scroll   •   Ctrl+d/u: Page   •   gg/G: Top/End   •   Left/Right or N/n: Prev/Next   •   e: nvim   •   Tab/Esc: Collapse"
                 font.family: Appearance.font.family.monospace
-                font.pixelSize: 12
+                font.pixelSize: 13
                 color: root.theme.textSecondary
                 elide: Text.ElideRight
                 Layout.fillWidth: true

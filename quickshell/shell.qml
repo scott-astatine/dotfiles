@@ -92,18 +92,6 @@ ShellRoot {
         }
     }
 
-    IpcHandler {
-        target: "clipboard"
-
-        function toggle(): void {
-            if (GlobalStates.overviewOpen) {
-                GlobalStates.overviewOpen = false;
-            } else {
-                GlobalStates.overviewOpen = true;
-            }
-        }
-    }
-
     GlobalShortcut {
         name: "panelFamilyCycle"
         description: "Cycles panel family"

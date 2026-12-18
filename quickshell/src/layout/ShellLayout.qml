@@ -6,6 +6,7 @@ import "../core"
 import "../modules/background"
 import "../modules/statusbar"
 import "../modules/cheatsheet"
+import "../modules/clipboard"
 import "../modules/dock"
 import "../modules/lockscreen"
 import "../modules/notifications"
@@ -31,6 +32,7 @@ Scope {
     Background {}
     Bar {}
     Cheatsheet {}
+    ClipboardPanel {}
     Dock { extraCondition: Config.options.dock.enable }
     FileExplorer {}
     Lock {}

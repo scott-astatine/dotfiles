@@ -274,5 +274,23 @@ hl.layer_rule({
 	xray = false,
 })
 
+-- Apply frosted glass blur strictly inside the shaped Cockpit Visor HUD (>= 0.20 alpha)
+hl.layer_rule({
+	name = "quickshell-overview-glass",
+	match = { namespace = "^quickshell:overview$" },
+	blur = true,
+	ignore_alpha = 0.20,
+	xray = false,
+})
+
+-- Apply frosted glass blur strictly inside standalone Clipboard HUD chamfered panes
+hl.layer_rule({
+	name = "quickshell-clipboard-glass",
+	match = { namespace = "^quickshell:clipboard$" },
+	blur = true,
+	ignore_alpha = 0.24,
+	xray = false,
+})
+
 -- Import Keybindings
 require("keybindings")

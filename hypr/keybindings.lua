@@ -30,7 +30,7 @@ hl.bind(mainMod .. " + SHIFT + Y", hl.dsp.exec_cmd("hyprpicker -a -f hex"))
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd("hyprshot -m region"))
 
 -- Clipboard history
-hl.bind(mainMod .. " + V", hl.dsp.exec_cmd("quickshell ipc --any-display call search clipboardToggle"))
+hl.bind(mainMod .. " + V", hl.dsp.exec_cmd("quickshell ipc --any-display call clipboard toggle"))
 
 -- App Shortcuts
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd("quickshell ipc --any-display call files toggle"))

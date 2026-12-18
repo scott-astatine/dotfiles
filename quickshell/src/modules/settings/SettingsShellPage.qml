@@ -174,8 +174,8 @@ Flickable {
             SettingsHudPrimitives.HudToggleRow {
                 theme: root.theme
                 label: Translation.tr("Unlock keyring on screen unlock")
-                checked: Config.options?.lock?.unlockKeyring ?? true
-                onToggled: v => Config.options.lock.unlockKeyring = v
+                checked: Config.options?.lock?.security?.unlockKeyring ?? true
+                onToggled: v => Config.options.lock.security.unlockKeyring = v
             }
 
             SettingsHudPrimitives.HudToggleRow {

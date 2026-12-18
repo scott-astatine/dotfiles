@@ -50,7 +50,10 @@ Singleton {
     property string _pendingScheme: ""
     property bool _pendingForce: false
 
-    Component.onCompleted: normalizePrefsProc.running = true
+    Component.onCompleted: {
+        if (Directories.isGreeterMode) return;
+        normalizePrefsProc.running = true;
+    }
 
     function _isValidNonFallback(st) {
         return Boolean(st && st.schemaVersion === 2 && st.m3 && st.semantic
@@ -138,6 +141,7 @@ Singleton {
             _applyParsedState(parsed);
 
             _startupRecoveryPending = false;
+            if (!Directories.isGreeterMode) greeterSyncTimer.restart();
         } catch (err) {
             _restoring = false;
             lastError = `Failed parsing theme state: ${err}`;
@@ -146,6 +150,7 @@ Singleton {
     }
 
     function queueStartupRecovery() {
+        if (Directories.isGreeterMode) return;
         _startupRecoveryPending = true;
         _lastValidResolved = false;
         _previousValidResolved = false;
@@ -205,6 +210,7 @@ Singleton {
     }
 
     function scheduleExtraction(force, schemeOverride) {
+        if (Directories.isGreeterMode) return;
         if (force) _pendingForce = true;
         if (schemeOverride) _pendingScheme = schemeOverride;
         extractDebounce.restart();
@@ -340,7 +346,7 @@ Singleton {
     Connections {
         target: Config.options.background
         function onWallpaperPathChanged() {
-            if (!Config.ready) return;
+            if (Directories.isGreeterMode || !Config.ready) return;
             const newPath = (Config.options.background.wallpaperPath || "").trim();
             if (!newPath) return;
             const curPath = (root.wallpaperInfo?.path || "").trim();
@@ -348,18 +354,32 @@ Singleton {
             const cfgScheme = (Config.options?.appearance?.palette?.type || "auto");
             // Skip duplicate extraction if external setter (setwallpaper.sh / shufflewallpaper) already wrote state for this exact path + scheme
             if (newPath === curPath && curReqScheme === cfgScheme && !root.isFallbackActive) {
+                greeterSyncTimer.restart();
                 return;
             }
             root.scheduleExtraction(false, "");
         }
     }
 
+    Timer {
+        id: greeterSyncTimer
+        interval: 250
+        repeat: false
+        onTriggered: {
+            if (Directories.isGreeterMode) return;
+            const syncScript = `${FileUtils.trimFileProtocol(Directories.scriptPath)}/greetd/sync_greeter_state.sh`;
+            Quickshell.execDetached(["bash", syncScript]);
+        }
+    }
+
     function regenerateCursor(): void {
+        if (Directories.isGreeterMode) return;
         const script = `${FileUtils.trimFileProtocol(Directories.scriptPath)}/cursor/generate_cursor.py`;
         Quickshell.execDetached(["python3", script, "--force"]);
     }
 
     function applyCursorSize(sizePx: int): void {
+        if (Directories.isGreeterMode) return;
         const sz = Math.max(16, Math.min(96, Math.round(sizePx)));
         Quickshell.execDetached(["hyprctl", "setcursor", "Cockpit-HUD", `${sz}`]);
     }

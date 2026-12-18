@@ -117,6 +117,9 @@ if [[ -f "$SCRIPT_DIR/extract_colors.py" ]]; then
 fi
 
 echo ":: Reloading desktop integrations..."
+if [[ -x "$SCRIPT_DIR/../greetd/sync_greeter_state.sh" ]]; then
+    bash "$SCRIPT_DIR/../greetd/sync_greeter_state.sh" >/dev/null 2>&1 || true
+fi
 if command -v hyprctl >/dev/null 2>&1; then
     hyprctl reload >/dev/null 2>&1 || true
 fi

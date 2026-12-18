@@ -188,6 +188,11 @@ python -m venv --system-site-packages "$HOME/.local/share/quickshell-venv"
 # Build initial theme-synced Cockpit-HUD cursor pack (Hyprcursor + Xcursor)
 python3 "$DOTFILES_DIR/quickshell/src/scripts/cursor/generate_cursor.py" --force --no-reload
 
+if [[ "${1:-}" == "--with-greetd" ]]; then
+    run_privileged pacman -S --needed greetd
+    run_privileged bash "$DOTFILES_DIR/greetd/install-greetd.sh"
+fi
+
 run_privileged systemctl enable --now NetworkManager.service bluetooth.service
 if ! systemctl --user enable --now pipewire.socket pipewire-pulse.socket wireplumber.service; then
     printf 'Warning: could not start PipeWire user services now; they can be started after login.\n' >&2
@@ -198,4 +203,7 @@ if getent group i2c >/dev/null 2>&1 && ! id -nG "$USER" | grep -qw i2c; then
 fi
 
 printf '\nInstallation complete. Log out and choose the Hyprland session to start the desktop.\n'
+if [[ "${1:-}" != "--with-greetd" ]]; then
+    printf 'Optional: run `sudo %s/greetd/install-greetd.sh` to replace SDDM with the Quickshell greetd login screen.\n' "$DOTFILES_DIR"
+fi
 printf 'Optional bindings for Spotify, Discord, Antigravity, and Zen Browser assume those apps are installed separately.\n'

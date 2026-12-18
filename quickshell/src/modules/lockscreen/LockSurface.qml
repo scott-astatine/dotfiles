@@ -20,7 +20,9 @@ import Quickshell.Hyprland
  */
 MouseArea {
     id: root
-    required property LockContext context
+    required property var context
+    property bool isGreeter: false
+    property string greeterUser: ""
     property bool ctrlHeld: false
 
     // Exact physical per-monitor pixel dimensions matched cleanly from Hyprland.monitors
@@ -132,7 +134,7 @@ MouseArea {
         function onUnlockingTransitionChanged() {
             if (root.context.unlockingTransition) {
                 hudVaporFx.dismiss();
-            } else if (GlobalStates.screenLocked) {
+            } else if (root.isGreeter || GlobalStates.screenLocked) {
                 hudVaporFx.reopen();
             }
         }
@@ -192,6 +194,8 @@ MouseArea {
             theme: lockTheme
             physicalWidth: root.physicalWidth
             physicalHeight: root.physicalHeight
+            isGreeter: root.isGreeter
+            greeterUser: root.greeterUser
         }
 
         // Bottom-Left AUTHENTICATION Card
@@ -204,19 +208,22 @@ MouseArea {
             width: Math.min(540, parent.width * 0.43)
             theme: lockTheme
             context: root.context
+            isGreeter: root.isGreeter
+            greeterUser: root.greeterUser
             ctrlHeld: root.ctrlHeld
         }
 
         // Bottom-Right NOW PLAYING // MPRIS PLAYER Card (1.7x scaled, auto-hides when idle)
         LockMediaCard {
             id: mediaCard
+            visible: !root.isGreeter
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.rightMargin: Math.max(46, parent.width * 0.048)
             anchors.bottomMargin: Math.max(54, parent.height * 0.068)
             width: Math.min(918, Math.max(460, parent.width - authCard.width - Math.max(46, parent.width * 0.048) * 2 - 28))
             theme: lockTheme
-            lockActive: GlobalStates.screenLocked && !root.context.unlockingTransition
+            lockActive: (!root.isGreeter && GlobalStates.screenLocked) && !root.context.unlockingTransition
         }
     }
 }

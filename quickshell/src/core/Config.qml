@@ -66,12 +66,14 @@ Singleton {
         id: configFileView
         path: root.filePath
         watchChanges: true
-        blockWrites: root.blockWrites
+        blockWrites: Directories.isGreeterMode || root.blockWrites
         onFileChanged: fileReloadTimer.restart()
-        onAdapterUpdated: fileWriteTimer.restart()
+        onAdapterUpdated: {
+            if (!Directories.isGreeterMode) fileWriteTimer.restart();
+        }
         onLoaded: root.ready = true
         onLoadFailed: error => {
-            if (error == FileViewError.FileNotFound) {
+            if (error == FileViewError.FileNotFound && !Directories.isGreeterMode) {
                 writeAdapter();
             }
         }

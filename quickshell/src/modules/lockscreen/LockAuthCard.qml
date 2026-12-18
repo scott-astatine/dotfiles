@@ -20,6 +20,8 @@ Item {
     id: root
     required property var theme
     required property var context
+    property bool isGreeter: false
+    property string greeterUser: ""
     property bool ctrlHeld: false
     property bool capsLockOn: false
 
@@ -201,7 +203,7 @@ Item {
                 }
 
                 Text {
-                    text: root.hasError ? "AUTHENTICATION // DENIED" : "AUTHENTICATION"
+                    text: root.hasError ? "AUTHENTICATION // DENIED" : (root.isGreeter ? "LOGIN // GREETD" : "AUTHENTICATION")
                     font.family: root.theme.monoFont
                     font.pixelSize: 12
                     font.weight: Font.Bold
@@ -242,8 +244,9 @@ Item {
 
                 Item { Layout.fillWidth: true }
 
-                // Shuffle Wallpaper Pill Button (cleanly integrated into Auth header)
+                // Shuffle Wallpaper Pill Button (hidden in read-only greeter mode)
                 Rectangle {
+                    visible: !root.isGreeter
                     Layout.preferredWidth: 30
                     Layout.preferredHeight: 26
                     radius: 6

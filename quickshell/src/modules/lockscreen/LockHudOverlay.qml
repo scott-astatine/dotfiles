@@ -20,6 +20,8 @@ Item {
     required property var theme
     required property int physicalWidth
     required property int physicalHeight
+    property bool isGreeter: false
+    property string greeterUser: ""
 
     readonly property string resLabel: `+45.2° / ${root.physicalWidth}x${root.physicalHeight} // QSH`
 
@@ -233,14 +235,14 @@ Item {
                 RowLayout {
                     spacing: 8
                     Text {
-                        text: (Config.options?.sidebar?.displayName || "").trim() || SystemInfo.username
+                        text: (Config.options?.sidebar?.displayName || "").trim() || root.greeterUser || SystemInfo.username
                         font.family: "Noto Serif CJK KR"
                         font.pixelSize: 22
                         font.weight: Font.Bold
                         color: root.theme.textPrimary
                     }
                     Text {
-                        text: "// USER SESSION"
+                        text: root.isGreeter ? "// GREETD LOGIN" : "// USER SESSION"
                         font.family: root.theme.monoFont
                         font.pixelSize: 12
                         font.weight: Font.Medium
@@ -318,9 +320,10 @@ Item {
             labelText: root.batteryLabel
         }
 
-        // Single private alerts badge (contents never leaked on lockscreen)
+        // Single private alerts badge (contents never leaked on lockscreen; hidden in greeter mode)
         TelemetryPill {
             Layout.alignment: Qt.AlignRight
+            visible: !root.isGreeter
             theme: root.theme
             iconText: root.alertCount > 0 ? "notifications_active" : "notifications_none"
             labelText: root.alertsLabel

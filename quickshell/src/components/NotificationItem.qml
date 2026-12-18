@@ -1,320 +1,236 @@
+pragma ComponentBehavior: Bound
+
 import "../services"
 import "../core"
-import "../core"
-import "../services"
 import "../core/functions"
 import QtQuick
 import QtQuick.Layouts
-import Qt5Compat.GraphicalEffects
 import Quickshell
-import Quickshell.Hyprland
 import Quickshell.Services.Notifications
 
-Item { // Notification item area
+/**
+ * Option A Notification Message Row / Sub-Card
+ * Clean summary/body typography, zero right-edge clipping, immediate action chips
+ * when server actions are present, and body click-to-focus signal forwarding.
+ */
+Item {
     id: root
+
     property var notificationObject
     property bool expanded: false
     property bool onlyNotification: false
-    property real fontSize: Appearance.font.pixelSize.small
-    property real padding: onlyNotification ? 0 : 8
-    property real summaryElideRatio: 0.85
 
-    property real dragConfirmThreshold: 70 // Drag further to discard notification
-    property real dismissOvershoot: notificationIcon.implicitWidth + 20 // Account for gaps and bouncy animations
-    property var qmlParent: root?.parent?.parent // There's something between this and the parent ListView
-    property var parentDragIndex: qmlParent?.dragIndex ?? -1
-    property var parentDragDistance: qmlParent?.dragDistance ?? 0
-    property var dragIndexDiff: Math.abs(parentDragIndex - index)
-    property real xOffset: dragIndexDiff == 0 ? parentDragDistance : 
-        Math.abs(parentDragDistance) > dragConfirmThreshold ? 0 :
-        dragIndexDiff == 1 ? (parentDragDistance * 0.3) :
-        dragIndexDiff == 2 ? (parentDragDistance * 0.1) : 0
+    signal itemActivated(var notif)
+    signal dismissRequested()
 
-    implicitHeight: background.implicitHeight
+    readonly property bool isCritical: notificationObject?.urgency === NotificationUrgency.Critical
+        || String(notificationObject?.urgency ?? "") === NotificationUrgency.Critical.toString()
+        || String(notificationObject?.urgency ?? "").toLowerCase() === "critical"
+    readonly property color accentCol: isCritical ? Appearance.semantic.destructive : Appearance.semantic.primary
+    readonly property bool showActionRow: Boolean(
+        notificationObject && (
+            (notificationObject.actions && notificationObject.actions.length > 0) ||
+            (root.expanded && (root.onlyNotification || !root.onlyNotification))
+        )
+    )
 
-    function destroyWithAnimation(left = false) {
-        root.qmlParent.resetDrag()
-        background.anchors.leftMargin = background.anchors.leftMargin; // Break binding
-        destroyAnimation.left = left;
-        destroyAnimation.running = true;
+    readonly property string rawBody: String(notificationObject?.body ?? "").trim()
+    readonly property string compactBody: {
+        if (!rawBody) return "";
+        const processed = NotificationUtils.processNotificationBody(
+            rawBody,
+            notificationObject?.appName || notificationObject?.summary || ""
+        );
+        return processed.replace(/\r?\n+/g, " • ");
+    }
+    readonly property string richBody: {
+        if (!rawBody) return "";
+        const processed = NotificationUtils.processNotificationBody(
+            rawBody,
+            notificationObject?.appName || notificationObject?.summary || ""
+        );
+        return processed.replace(/\r?\n/g, "<br/>");
     }
 
-    TextMetrics {
-        id: summaryTextMetrics
-        font.pixelSize: root.fontSize
-        text: root.notificationObject.summary || ""
-    }
+    implicitHeight: cardContainer.implicitHeight
 
-    SequentialAnimation { // Drag finish animation
-        id: destroyAnimation
-        property bool left: true
-        running: false
-
-        NumberAnimation {
-            target: background.anchors
-            property: "leftMargin"
-            to: (root.width + root.dismissOvershoot) * (destroyAnimation.left ? -1 : 1)
-            duration: Appearance.animation.elementMove.duration
-            easing.type: Appearance.animation.elementMove.type
-            easing.bezierCurve: Appearance.animation.elementMove.bezierCurve
-        }
-        onFinished: () => {
-            Notifications.discardNotification(notificationObject.notificationId);
-        }
-    }
-
-    DragManager { // Drag manager
-        id: dragManager
-        anchors.fill: root
-        anchors.leftMargin: root.expanded ? -notificationIcon.implicitWidth : 0
-        interactive: expanded
-        automaticallyReset: false
-        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-
-        onClicked: (mouse) => {
-            if (mouse.button === Qt.MiddleButton) {
-                root.destroyWithAnimation();
-            }
-        }
-
-        onDraggingChanged: () => {
-            if (dragging) {
-                root.qmlParent.dragIndex = root.index ?? root.parent.children.indexOf(root);
-            }
-        }
-
-        onDragDiffXChanged: () => {
-            root.qmlParent.dragDistance = dragDiffX;
-        }
-
-        onDragReleased: (diffX, diffY) => {
-            if (Math.abs(diffX) > root.dragConfirmThreshold)
-                root.destroyWithAnimation(diffX < 0);
-            else 
-                dragManager.resetDrag();
-        }
-    }
-
-    NotificationAppIcon { // App icon
-        id: notificationIcon
-        opacity: (!onlyNotification && notificationObject.image != "" && expanded) ? 1 : 0
-        visible: opacity > 0
-
-        Behavior on opacity {
-            animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-        }
-
-        image: notificationObject.image
-        anchors.right: background.left
-        anchors.top: background.top
-        anchors.rightMargin: 10
-    }
-
-    Rectangle { // Background of notification item
-        id: background
+    Rectangle {
+        id: cardContainer
         width: parent.width
-        anchors.left: parent.left
-        radius: Appearance.rounding.small
-        anchors.leftMargin: root.xOffset
+        implicitHeight: bodyCol.implicitHeight + (root.onlyNotification ? 0 : 14)
+        radius: root.onlyNotification ? 0 : 7
+        color: root.onlyNotification
+            ? "transparent"
+            : (itemMouse.containsMouse
+                ? ColorUtils.applyAlpha(root.accentCol, 0.14)
+                : ColorUtils.applyAlpha(Appearance.semantic.surfaceSecondary, 0.62))
+        border.width: root.onlyNotification ? 0 : 1
+        border.color: root.onlyNotification
+            ? "transparent"
+            : ColorUtils.applyAlpha(root.accentCol, itemMouse.containsMouse ? 0.55 : 0.22)
 
-        Behavior on anchors.leftMargin {
-            enabled: !dragManager.dragging
-            NumberAnimation {
-                duration: Appearance.animation.elementMove.duration
-                easing.type: Appearance.animation.elementMove.type
-                easing.bezierCurve: Appearance.animationCurves.expressiveFastSpatial
-            }
-        }
+        Behavior on implicitHeight { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+        Behavior on color { ColorAnimation { duration: 120 } }
 
-        color: (expanded && !onlyNotification) ? 
-            (notificationObject.urgency == NotificationUrgency.Critical) ? 
-                ColorUtils.mix(Appearance.colors.colSecondaryContainer, Appearance.colors.colLayer2, 0.35) :
-                (Appearance.colors.colLayer3) :
-            ColorUtils.transparentize(Appearance.colors.colLayer3)
-
-        implicitHeight: expanded ? (contentColumn.implicitHeight + padding * 2) : summaryRow.implicitHeight
-        Behavior on implicitHeight {
-            animation: Appearance.animation.elementMove.numberAnimation.createObject(this)
-        }
-
-        ColumnLayout { // Content column
-            id: contentColumn
+        // Sub-card click handler (for grouped items; disabled over hyperlinks)
+        MouseArea {
+            id: itemMouse
             anchors.fill: parent
-            anchors.margins: expanded ? root.padding : 0
-            spacing: 3
-
-            Behavior on anchors.margins {
-                animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
+            enabled: !root.onlyNotification && expandedBodyText.hoveredLink === ""
+            hoverEnabled: !root.onlyNotification
+            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: mouse => {
+                if (mouse.button === Qt.MiddleButton) {
+                    if (root.notificationObject) {
+                        Notifications.discardNotification(root.notificationObject.notificationId);
+                    } else {
+                        root.dismissRequested();
+                    }
+                } else if (mouse.button === Qt.LeftButton) {
+                    root.itemActivated(root.notificationObject);
+                }
             }
+        }
 
-            RowLayout { // Summary row
-                id: summaryRow
-                visible: !root.onlyNotification || !root.expanded
+        ColumnLayout {
+            id: bodyCol
+            anchors {
+                top: parent.top
+                left: parent.left
+                right: parent.right
+                margins: root.onlyNotification ? 0 : 8
+            }
+            spacing: 4
+
+            // Summary headline row (with optional right thumbnail inside expanded groups)
+            RowLayout {
                 Layout.fillWidth: true
-                implicitHeight: summaryText.implicitHeight
-                StyledText {
-                    id: summaryText
-                    Layout.fillWidth: summaryTextMetrics.width >= root.width * root.summaryElideRatio
+                spacing: 8
+
+                // Tiny left status pip inside multi-notification groups
+                Rectangle {
                     visible: !root.onlyNotification
-                    font.pixelSize: root.fontSize
-                    color: Appearance.colors.colOnLayer3
-                    elide: Text.ElideRight
-                    text: root.notificationObject.summary || ""
+                    Layout.preferredWidth: 3
+                    Layout.preferredHeight: 14
+                    Layout.alignment: Qt.AlignVCenter
+                    radius: 1.5
+                    color: root.accentCol
                 }
+
                 StyledText {
-                    opacity: !root.expanded ? 1 : 0
-                    visible: opacity > 0
+                    id: summaryLabel
                     Layout.fillWidth: true
-                    Behavior on opacity {
-                        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                    }
-                    font.pixelSize: root.fontSize
-                    color: Appearance.colors.colSubtext
+                    visible: String(root.notificationObject?.summary ?? "").trim() !== ""
+                    text: root.notificationObject?.summary ?? ""
+                    font.pixelSize: 14
+                    font.weight: Font.DemiBold
+                    color: Appearance.semantic.textPrimary
+                    wrapMode: root.expanded ? Text.Wrap : Text.NoWrap
+                    maximumLineCount: root.expanded ? 3 : 1
                     elide: Text.ElideRight
-                    wrapMode: Text.Wrap // Needed for proper eliding????
-                    maximumLineCount: 1
-                    textFormat: Text.StyledText
-                    text: {
-                        return NotificationUtils.processNotificationBody(notificationObject.body, notificationObject.appName || notificationObject.summary).replace(/\n/g, "<br/>")
-                    }
                 }
             }
 
-            ColumnLayout { // Expanded content
-                id: expandedContentColumn
+            // Collapsed 1-2 line preview body
+            StyledText {
+                id: collapsedBodyText
+                visible: !root.expanded && root.compactBody !== ""
                 Layout.fillWidth: true
-                opacity: root.expanded ? 1 : 0
-                visible: opacity > 0
+                text: root.compactBody
+                font.pixelSize: 13
+                color: Appearance.semantic.textSecondary
+                wrapMode: Text.Wrap
+                maximumLineCount: root.onlyNotification ? 3 : 1
+                elide: Text.ElideRight
+                textFormat: Text.StyledText
+            }
 
-                StyledText { // Notification body (expanded)
-                    id: notificationBodyText
-                    Behavior on opacity {
-                        animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                    }
-                    Layout.fillWidth: true
-                    font.pixelSize: root.fontSize
-                    color: Appearance.colors.colSubtext
-                    wrapMode: Text.Wrap
-                    elide: Text.ElideRight
-                    textFormat: Text.RichText
-                    text: {
-                        return `<style>img{max-width:${expandedContentColumn.width}px;}</style>` + 
-                            `${NotificationUtils.processNotificationBody(notificationObject.body, notificationObject.appName || notificationObject.summary).replace(/\n/g, "<br/>")}`
-                    }
+            // Expanded rich body + hyperlinks
+            StyledText {
+                id: expandedBodyText
+                visible: root.expanded && root.richBody !== ""
+                Layout.fillWidth: true
+                text: root.richBody
+                font.pixelSize: 13
+                color: Appearance.semantic.textSecondary
+                wrapMode: Text.Wrap
+                elide: Text.ElideRight
+                textFormat: Text.RichText
 
-                    onLinkActivated: (link) => {
-                        Qt.openUrlExternally(link)
-                        GlobalStates.sidebarRightOpen = false
+                onLinkActivated: link => {
+                    Qt.openUrlExternally(link);
+                    GlobalStates.sidebarRightOpen = false;
+                }
+                PointingHandLinkHover {}
+            }
+
+            // Expanded artwork preview inside grouped notifications
+            RowLayout {
+                visible: root.expanded && !root.onlyNotification && String(root.notificationObject?.image ?? "") !== ""
+                Layout.fillWidth: true
+                Layout.topMargin: 2
+
+                NotificationAppIcon {
+                    emblemSize: 44
+                    image: root.notificationObject?.image ?? ""
+                    appIcon: root.notificationObject?.appIcon ?? ""
+                    appName: root.notificationObject?.appName ?? ""
+                    desktopEntry: root.notificationObject?.desktopEntry ?? ""
+                    urgency: root.isCritical ? NotificationUrgency.Critical : NotificationUrgency.Normal
+                }
+            }
+
+            // Quick Actions Row (app actions shown immediately; Copy/Close shown when expanded)
+            Flow {
+                visible: root.showActionRow
+                Layout.fillWidth: true
+                Layout.topMargin: 4
+                spacing: 6
+
+                Repeater {
+                    model: root.notificationObject?.actions ?? []
+                    delegate: NotificationActionButton {
+                        required property var modelData
+                        buttonText: modelData.text || ""
+                        urgency: root.notificationObject?.urgency ?? NotificationUrgency.Normal.toString()
+                        onClicked: {
+                            if (root.notificationObject) {
+                                Notifications.attemptInvokeAction(root.notificationObject.notificationId, modelData.identifier);
+                            }
+                        }
                     }
-                    
-                    PointingHandLinkHover {}
                 }
 
-                Item {
-                    Layout.fillWidth: true
-                    implicitWidth: actionsFlickable.implicitWidth
-                    implicitHeight: actionsFlickable.implicitHeight
-
-                    layer.enabled: true
-                    layer.effect: OpacityMask {
-                        maskSource: Rectangle {
-                            width: actionsFlickable.width
-                            height: actionsFlickable.height
-                            radius: Appearance.rounding.small
-                        }
+                NotificationActionButton {
+                    visible: root.expanded && root.rawBody !== ""
+                    iconName: copyResetTimer.running ? "check" : "content_copy"
+                    buttonText: copyResetTimer.running ? "COPIED" : "COPY"
+                    urgency: root.notificationObject?.urgency ?? NotificationUrgency.Normal.toString()
+                    onClicked: {
+                        Quickshell.clipboardText = root.rawBody;
+                        Quickshell.execDetached(["wl-copy", root.rawBody]);
+                        copyResetTimer.restart();
                     }
 
-                    ScrollEdgeFade {
-                        target: actionsFlickable
-                        vertical: false
+                    Timer {
+                        id: copyResetTimer
+                        interval: 1300
+                        repeat: false
                     }
+                }
 
-                    StyledFlickable { // Notification actions
-                        id: actionsFlickable
-                        anchors.fill: parent
-                        implicitHeight: actionRowLayout.implicitHeight
-                        contentWidth: actionRowLayout.implicitWidth
-
-                        Behavior on opacity {
-                            animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                        }
-                        Behavior on height {
-                            animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                        }
-                        Behavior on implicitHeight {
-                            animation: Appearance.animation.elementMoveFast.numberAnimation.createObject(this)
-                        }
-
-                        RowLayout {
-                            id: actionRowLayout
-                            Layout.alignment: Qt.AlignBottom
-
-                            NotificationActionButton {
-                                Layout.fillWidth: true
-                                buttonText: Translation.tr("Close")
-                                urgency: notificationObject.urgency
-                                implicitWidth: (notificationObject.actions.length == 0) ? ((actionsFlickable.width - actionRowLayout.spacing) / 2) : 
-                                    (contentItem.implicitWidth + leftPadding + rightPadding)
-
-                                onClicked: {
-                                    root.destroyWithAnimation()
-                                }
-
-                                contentItem: MaterialSymbol {
-                                    iconSize: Appearance.font.pixelSize.larger
-                                    horizontalAlignment: Text.AlignHCenter
-                                    color: (notificationObject.urgency == NotificationUrgency.Critical) ? 
-                                        Appearance.m3colors.m3onSurfaceVariant : Appearance.m3colors.m3onSurface
-                                    text: "close"
-                                }
-                            }
-
-                            Repeater {
-                                id: actionRepeater
-                                model: notificationObject.actions
-                                NotificationActionButton {
-                                    id: notifAction
-                                    required property var modelData
-                                    Layout.fillWidth: true
-                                    buttonText: modelData.text
-                                    urgency: notificationObject.urgency
-                                    onClicked: {
-                                        Notifications.attemptInvokeAction(notificationObject.notificationId, modelData.identifier);
-                                    }
-                                }
-                            }
-
-                            NotificationActionButton {
-                                Layout.fillWidth: true
-                                urgency: notificationObject.urgency
-                                implicitWidth: (notificationObject.actions.length == 0) ? ((actionsFlickable.width - actionRowLayout.spacing) / 2) : 
-                                    (contentItem.implicitWidth + leftPadding + rightPadding)
-
-                                onClicked: {
-                                    Quickshell.clipboardText = notificationObject.body
-                                    copyIcon.text = "inventory"
-                                    copyIconTimer.restart()
-                                }
-
-                                Timer {
-                                    id: copyIconTimer
-                                    interval: 1500
-                                    repeat: false
-                                    onTriggered: {
-                                        copyIcon.text = "content_copy"
-                                    }
-                                }
-
-                                contentItem: MaterialSymbol {
-                                    id: copyIcon
-                                    iconSize: Appearance.font.pixelSize.larger
-                                    horizontalAlignment: Text.AlignHCenter
-                                    color: (notificationObject.urgency == NotificationUrgency.Critical) ? 
-                                        Appearance.m3colors.m3onSurfaceVariant : Appearance.m3colors.m3onSurface
-                                    text: "content_copy"
-                                }
-                            }
-                            
+                NotificationActionButton {
+                    visible: root.expanded
+                    iconName: "close"
+                    buttonText: "DISMISS"
+                    danger: true
+                    urgency: root.notificationObject?.urgency ?? NotificationUrgency.Normal.toString()
+                    onClicked: {
+                        if (!root.onlyNotification && root.notificationObject) {
+                            Notifications.discardNotification(root.notificationObject.notificationId);
+                        } else {
+                            root.dismissRequested();
                         }
                     }
                 }

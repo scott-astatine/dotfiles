@@ -1,24 +1,72 @@
+pragma ComponentBehavior: Bound
+
 import "../core"
-import "../services"
+import "../core/functions"
 import QtQuick
+import QtQuick.Layouts
 import Quickshell.Services.Notifications
 
-RippleButton {
+/**
+ * Compact chamfer-styled HUD action button for notification quick actions.
+ */
+Rectangle {
     id: button
-    property string buttonText
-    property string urgency
 
-    implicitHeight: 34
-    leftPadding: 15
-    rightPadding: 15
-    buttonRadius: Appearance.rounding.small
-    colBackground: (urgency == NotificationUrgency.Critical) ? Appearance.colors.colSecondaryContainer : Appearance.colors.colLayer4
-    colBackgroundHover: (urgency == NotificationUrgency.Critical) ? Appearance.colors.colSecondaryContainerHover : Appearance.colors.colLayer4Hover
-    colRipple: (urgency == NotificationUrgency.Critical) ? Appearance.colors.colSecondaryContainerActive : Appearance.colors.colLayer4Active
+    property string buttonText: ""
+    property string iconName: ""
+    property var urgency: NotificationUrgency.Normal
+    property bool danger: false
 
-    contentItem: StyledText {
-        horizontalAlignment: Text.AlignHCenter
-        text: buttonText
-        color: (urgency == NotificationUrgency.Critical) ? Appearance.m3colors.m3onSurfaceVariant : Appearance.m3colors.m3onSurface
+    signal clicked()
+
+    readonly property bool isCritical: urgency === NotificationUrgency.Critical
+        || String(urgency ?? "") === NotificationUrgency.Critical.toString()
+        || String(urgency ?? "").toLowerCase() === "critical"
+    readonly property color accentCol: (danger || isCritical) ? Appearance.semantic.destructive : Appearance.semantic.primary
+
+    implicitHeight: 28
+    implicitWidth: Math.max(btnRow.implicitWidth + 18, 32)
+    radius: 6
+    color: btnMouse.containsMouse
+        ? ColorUtils.applyAlpha(accentCol, 0.22)
+        : ColorUtils.applyAlpha(Appearance.semantic.surfaceSecondary, 0.78)
+    border.width: 1
+    border.color: btnMouse.containsMouse
+        ? ColorUtils.applyAlpha(accentCol, 0.85)
+        : ColorUtils.applyAlpha(accentCol, 0.32)
+    scale: btnMouse.pressed ? 0.96 : 1.0
+
+    Behavior on scale { NumberAnimation { duration: 90; easing.type: Easing.OutQuad } }
+    Behavior on border.color { ColorAnimation { duration: 120 } }
+    Behavior on color { ColorAnimation { duration: 120 } }
+
+    RowLayout {
+        id: btnRow
+        anchors.centerIn: parent
+        spacing: 5
+
+        MaterialSymbol {
+            visible: button.iconName !== ""
+            text: button.iconName
+            iconSize: 15
+            color: btnMouse.containsMouse ? button.accentCol : Appearance.semantic.textPrimary
+        }
+
+        StyledText {
+            visible: button.buttonText !== ""
+            text: button.buttonText
+            font.family: Appearance.font.family.monospace
+            font.pixelSize: 11
+            font.weight: Font.DemiBold
+            color: btnMouse.containsMouse ? Appearance.semantic.textPrimary : Appearance.semantic.textSecondary
+        }
+    }
+
+    MouseArea {
+        id: btnMouse
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: button.clicked()
     }
 }

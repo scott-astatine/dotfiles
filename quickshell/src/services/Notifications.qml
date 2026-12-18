@@ -2,13 +2,13 @@ pragma Singleton
 pragma ComponentBehavior: Bound
 
 import "../core"
-import "../components"
 import "."
-import "../core"
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Notifications
+import Quickshell.Wayland
 
 /**
  * Provides extra features not in Quickshell.Services.Notifications:
@@ -30,11 +30,16 @@ Singleton {
         property bool isTransient: notification?.hints.transient ?? false
         property string appIcon: notification?.appIcon ?? ""
         property string appName: notification?.appName ?? ""
+        property string desktopEntry: notification?.desktopEntry ?? ""
         property string body: notification?.body ?? ""
         property string image: notification?.image ?? ""
         property string summary: notification?.summary ?? ""
         property double time
         property string urgency: notification?.urgency.toString() ?? "normal"
+        property int timeoutDurationMs: 0
+        property int remainingMs: 0
+        property bool paused: false
+        property double timerStartedAt: 0
         property Timer timer
 
         onNotificationChanged: {
@@ -50,6 +55,7 @@ Singleton {
             "actions": notif.actions,
             "appIcon": notif.appIcon,
             "appName": notif.appName,
+            "desktopEntry": notif.desktopEntry,
             "body": notif.body,
             "image": notif.image,
             "summary": notif.summary,
@@ -65,13 +71,15 @@ Singleton {
         required property int notificationId
         interval: 7000
         running: true
+        repeat: false
         onTriggered: () => {
             const index = root.list.findIndex((notif) => notif.notificationId === notificationId);
-            const notifObject = root.list[index];
-            print("[Notifications] Notification timer triggered for ID: " + notificationId + ", transient: " + notifObject?.isTransient);
-            if (notifObject.isTransient) root.discardNotification(notificationId);
-            else root.timeoutNotification(notificationId);
-            destroy()
+            const notifObject = index >= 0 ? root.list[index] : null;
+            if (notifObject) {
+                if (notifObject.isTransient) root.discardNotification(notificationId);
+                else root.timeoutNotification(notificationId);
+            }
+            destroy();
         }
     }
 
@@ -174,9 +182,15 @@ Singleton {
             if (!root.popupInhibited) {
                 newNotifObject.popup = true;
                 if (notification.expireTimeout != 0) {
+                    const totalMs = Math.max(1500, notification.expireTimeout < 0
+                        ? (Config?.options.notifications?.timeout ?? 7000)
+                        : notification.expireTimeout);
+                    newNotifObject.timeoutDurationMs = totalMs;
+                    newNotifObject.remainingMs = totalMs;
+                    newNotifObject.timerStartedAt = Date.now();
                     newNotifObject.timer = notifTimerComponent.createObject(root, {
                         "notificationId": newNotifObject.notificationId,
-                        "interval": notification.expireTimeout < 0 ? (Config?.options.notifications.timeout ?? 7000) : notification.expireTimeout,
+                        "interval": totalMs,
                     });
                 }
                 root.unread++;
@@ -196,6 +210,12 @@ Singleton {
         const index = root.list.findIndex((notif) => notif.notificationId === id);
         const notifServerIndex = notifServer.trackedNotifications.values.findIndex((notif) => notif.id + root.idOffset === id);
         if (index !== -1) {
+            const target = root.list[index];
+            if (target?.timer) {
+                target.timer.stop();
+                target.timer.destroy();
+                target.timer = null;
+            }
             root.list.splice(index, 1);
             notifFileView.setText(stringifyList(root.list));
             triggerListChange()
@@ -207,6 +227,13 @@ Singleton {
     }
 
     function discardAllNotifications() {
+        root.list.forEach((n) => {
+            if (n?.timer) {
+                n.timer.stop();
+                n.timer.destroy();
+                n.timer = null;
+            }
+        });
         root.list = []
         triggerListChange()
         notifFileView.setText(stringifyList(root.list));
@@ -218,14 +245,123 @@ Singleton {
 
     function cancelTimeout(id) {
         const index = root.list.findIndex((notif) => notif.notificationId === id);
-        if (root.list[index] != null)
-            root.list[index].timer.stop();
+        const notif = index >= 0 ? root.list[index] : null;
+        if (notif?.timer) notif.timer.stop();
+    }
+
+    function pauseTimeout(id) {
+        const index = root.list.findIndex((notif) => notif.notificationId === id);
+        const notif = index >= 0 ? root.list[index] : null;
+        if (!notif || notif.paused) return;
+        notif.paused = true;
+        if (notif.timer && notif.timer.running) {
+            const elapsed = Math.max(0, Date.now() - notif.timerStartedAt);
+            notif.remainingMs = Math.max(500, notif.remainingMs - elapsed);
+            notif.timer.stop();
+        }
+    }
+
+    function resumeTimeout(id) {
+        const index = root.list.findIndex((notif) => notif.notificationId === id);
+        const notif = index >= 0 ? root.list[index] : null;
+        if (!notif || !notif.popup) return;
+        notif.paused = false;
+        if (notif.timer) {
+            notif.timer.interval = Math.max(500, notif.remainingMs || notif.timeoutDurationMs || 3500);
+            notif.timerStartedAt = Date.now();
+            notif.timer.restart();
+        }
+    }
+
+    function focusNotificationApp(notif) {
+        if (!notif) return false;
+        const cleanTok = s => String(s || "")
+            .replace(/\.desktop$/i, "")
+            .replace(/^.*\//, "")
+            .trim()
+            .toLowerCase();
+
+        const rawTokens = [cleanTok(notif.desktopEntry), cleanTok(notif.appIcon), cleanTok(notif.appName)].filter(Boolean);
+        if (rawTokens.length === 0) return false;
+
+        // Expand common short tokens / aliases so e.g. "Zen Browser" -> "zen", "VS Code" -> "code"
+        const tokens = [];
+        for (let i = 0; i < rawTokens.length; i++) {
+            const t = rawTokens[i];
+            if (tokens.indexOf(t) < 0) tokens.push(t);
+            const parts = t.split(/[\s._-]+/).filter(p => p.length >= 2);
+            for (let j = 0; j < parts.length; j++) {
+                if (tokens.indexOf(parts[j]) < 0) tokens.push(parts[j]);
+            }
+        }
+
+        const scoreMatch = (appClass, titleStr) => {
+            const c = String(appClass || "").toLowerCase();
+            const ti = String(titleStr || "").toLowerCase();
+            for (let i = 0; i < rawTokens.length; i++) {
+                if (c === rawTokens[i]) return 100;
+            }
+            for (let i = 0; i < tokens.length; i++) {
+                if (c === tokens[i]) return 80;
+                if (c && (c.includes(tokens[i]) || tokens[i].includes(c))) return 60;
+            }
+            for (let i = 0; i < rawTokens.length; i++) {
+                if (ti && ti.includes(rawTokens[i])) return 30;
+            }
+            return 0;
+        };
+
+        let bestScore = 0;
+        let bestToplevel = null;
+        const liveToplevels = ToplevelManager.toplevels?.values ?? [];
+        for (let i = 0; i < liveToplevels.length; i++) {
+            const tl = liveToplevels[i];
+            const s = scoreMatch(tl.appId, tl.title);
+            if (s > bestScore) {
+                bestScore = s;
+                bestToplevel = tl;
+            }
+        }
+
+        if (bestToplevel) {
+            const addr = bestToplevel.HyprlandToplevel?.address;
+            if (addr) {
+                Hyprland.dispatch("focuswindow", "address:0x" + addr);
+            } else {
+                bestToplevel.activate();
+            }
+            return true;
+        }
+
+        let bestWinScore = 0;
+        let bestWin = null;
+        const clients = HyprlandData.windowList ?? [];
+        for (let i = 0; i < clients.length; i++) {
+            const w = clients[i];
+            const s = Math.max(scoreMatch(w.class, w.title), scoreMatch(w.initialClass, w.initialTitle));
+            if (s > bestWinScore) {
+                bestWinScore = s;
+                bestWin = w;
+            }
+        }
+        if (bestWin?.address) {
+            Hyprland.dispatch("focuswindow", "address:" + bestWin.address);
+            return true;
+        }
+        return false;
     }
 
     function timeoutNotification(id) {
         const index = root.list.findIndex((notif) => notif.notificationId === id);
-        if (root.list[index] != null)
+        if (root.list[index] != null) {
             root.list[index].popup = false;
+            root.list[index].paused = false;
+            if (root.list[index].timer) {
+                root.list[index].timer.stop();
+                root.list[index].timer.destroy();
+                root.list[index].timer = null;
+            }
+        }
         root.timeout(id);
     }
 
@@ -277,6 +413,7 @@ Singleton {
                     "actions": [], // Notification actions are meaningless if they're not tracked by the server or the sender is dead
                     "appIcon": notif.appIcon,
                     "appName": notif.appName,
+                    "desktopEntry": notif.desktopEntry ?? "",
                     "body": notif.body,
                     "image": notif.image,
                     "summary": notif.summary,

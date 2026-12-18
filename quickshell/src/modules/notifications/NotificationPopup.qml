@@ -1,22 +1,28 @@
+pragma ComponentBehavior: Bound
+
 import "../../services"
 import "../../components"
 import "../../core"
-import "../../core"
-import "../../core"
-import "../../services"
 import QtQuick
-import QtQuick.Controls
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
 
+/**
+ * Top-right overlay notification host with clean breathing gap below the top bar
+ * and away from screen edges so chamfered HUD frames, glow rims, and corner brackets render intact.
+ */
 Scope {
     id: notificationPopup
 
     PanelWindow {
         id: root
         visible: (Notifications.popupList.length > 0) && !GlobalStates.screenLocked
-        screen: Quickshell.screens.find(s => Config.options.notifications?.monitor?.enable ? s.name === Config.options.notifications?.monitor?.name : s.name === Hyprland.focusedMonitor?.name) ?? null
+        screen: Quickshell.screens.find(s =>
+            Config.options.notifications?.monitor?.enable
+                ? s.name === Config.options.notifications?.monitor?.name
+                : s.name === Hyprland.focusedMonitor?.name
+        ) ?? null
 
         WlrLayershell.namespace: "quickshell:notificationPopup"
         WlrLayershell.layer: WlrLayer.Overlay
@@ -33,7 +39,7 @@ Scope {
         }
 
         color: "transparent"
-        implicitWidth: Appearance.sizes.notificationPopupWidth
+        implicitWidth: Math.max(Appearance.sizes.notificationPopupWidth, 438) + 28
 
         NotificationListView {
             id: listview
@@ -41,10 +47,10 @@ Scope {
                 top: parent.top
                 bottom: parent.bottom
                 right: parent.right
-                rightMargin: 4
-                topMargin: 4
+                topMargin: 14
+                rightMargin: 14
             }
-            implicitWidth: parent.width - Appearance.sizes.elevationMargin * 2
+            width: Math.max(Appearance.sizes.notificationPopupWidth, 438)
             popup: true
         }
     }

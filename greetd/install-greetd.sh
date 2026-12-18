@@ -22,6 +22,7 @@ TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
 
 command -v greetd >/dev/null 2>&1 || { echo "Error: greetd is not installed (install with: pacman -S greetd)." >&2; exit 1; }
 command -v Hyprland >/dev/null 2>&1 || { echo "Error: Hyprland is not installed." >&2; exit 1; }
+command -v start-hyprland >/dev/null 2>&1 || { echo "Error: start-hyprland is not installed." >&2; exit 1; }
 command -v quickshell >/dev/null 2>&1 || { echo "Error: quickshell is not installed." >&2; exit 1; }
 
 stamp="$(date +%Y%m%d-%H%M%S)"
@@ -77,7 +78,12 @@ echo ":: Deploying Quickshell greeter bundle -> /etc/greetd/quickshell"
 rm -rf /etc/greetd/quickshell.staging
 mkdir -p /etc/greetd/quickshell.staging
 cp -a "$REPO_DIR/quickshell/." /etc/greetd/quickshell.staging/
+rm -rf \
+    /etc/greetd/quickshell.staging/config.json \
+    /etc/greetd/quickshell.staging/graphify-out \
+    /etc/greetd/quickshell.staging/.agents
 find /etc/greetd/quickshell.staging -type d -name '__pycache__' -exec rm -rf {} + 2>/dev/null || true
+chown -R root:root /etc/greetd/quickshell.staging
 chmod -R a+rX /etc/greetd/quickshell.staging
 rm -rf /etc/greetd/quickshell
 mv /etc/greetd/quickshell.staging /etc/greetd/quickshell

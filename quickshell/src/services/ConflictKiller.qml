@@ -25,7 +25,7 @@ Singleton {
 
     Process {
         id: checkConflictsProc
-        command: ["bash", "-c", `echo "$(pidof kded6);$(pidof mako dunst)"`]
+        command: ["bash", "-c", `echo "$(pidof kded6);$(pidof mako dunst swaync)"`]
         stdout: StdioCollector {
             onStreamFinished: {
                 const output = this.text;
@@ -38,7 +38,7 @@ Singleton {
                 }
                 if (conflictingNotifications) {
                     if (!Config.options.conflictKiller.autoKillNotificationDaemons) openDialog = true;
-                    else Quickshell.execDetached(["killall", "mako", "dunst"])
+                    else Quickshell.execDetached(["killall", "mako", "dunst", "swaync"])
                 }
                 if (openDialog) {
                     Quickshell.execDetached(["qs", "-p", root.killDialogQmlPath])

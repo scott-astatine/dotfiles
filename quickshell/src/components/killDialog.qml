@@ -187,7 +187,7 @@ ApplicationWindow {
                     id: notificationDaemons
                     Layout.alignment: Qt.AlignHCenter
                     Layout.fillHeight: false
-                    programs: ["mako", "dunst"]
+                    programs: ["mako", "dunst", "swaync"]
                     description: Translation.tr("Conflicts with the shell's notification implementation")
                     onAlwaysSelected: Config.options.conflictKiller.autoKillNotificationDaemons = true
                 }

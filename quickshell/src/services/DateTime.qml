@@ -15,7 +15,7 @@ Singleton {
     property var clock: SystemClock {
         id: clock
         precision: {
-            if (Config.options.time.secondPrecision || GlobalStates.screenLocked)
+            if (Config.options.time.secondPrecision || GlobalStates.screenLocked || GlobalStates.barOpen)
                 return SystemClock.Seconds;
             return SystemClock.Minutes;
         }

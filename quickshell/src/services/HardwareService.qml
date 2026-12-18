@@ -99,9 +99,15 @@ Singleton {
                 return
             }
             const volumeDiff = newVolume - lastVolume
-            if (volumeDiff > Config.options.audio.protection.maxJump) {
+            const maxJump = (Config.options.audio.protection.maxAllowedIncrease ?? 10) / 100
+            const maxLimit = (Config.options.audio.protection.maxAllowed ?? 99) / 100
+            if (volumeDiff > maxJump) {
                 sink.audio.volume = lastVolume
                 root.sinkProtectionTriggered(Translation.tr("Prevented sudden volume spike (%1%)").arg(Math.round(volumeDiff * 100)))
+            } else if (newVolume > maxLimit) {
+                sink.audio.volume = maxLimit
+                lastVolume = maxLimit
+                root.sinkProtectionTriggered(Translation.tr("Capped volume at %1%").arg(Math.round(maxLimit * 100)))
             } else {
                 lastVolume = newVolume
             }

@@ -134,7 +134,7 @@ Item {
         property: "_glitchProgress"
         from: 0.0
         to: 1.0
-        duration: 240
+        duration: 300
         easing.type: Easing.Linear
         onFinished: root._glitchProgress = 0.0
     }

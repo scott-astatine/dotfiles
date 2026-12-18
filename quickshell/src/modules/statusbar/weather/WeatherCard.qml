@@ -1,17 +1,22 @@
-import QtQuick
-import "../../../components"
-import QtQuick.Layouts
+pragma ComponentBehavior: Bound
 
+import QtQuick
+import QtQuick.Layouts
+import "../../../components"
 import "../../../core"
-import "../../../core"
+import ".."
 
 Rectangle {
     id: root
-    radius: Appearance.rounding.small
-    color: Appearance.colors.colSurfaceContainerHigh
-    implicitWidth: columnLayout.implicitWidth + 14 * 2
-    implicitHeight: columnLayout.implicitHeight + 14 * 2
-    Layout.fillWidth: parent
+    BarTheme { id: theme }
+
+    radius: 6
+    color: theme.cardBg
+    border.width: 1
+    border.color: theme.pillBorder
+    implicitWidth: columnLayout.implicitWidth + 16
+    implicitHeight: columnLayout.implicitHeight + 12
+    Layout.fillWidth: true
 
     property alias title: title.text
     property alias value: value.text
@@ -19,27 +24,42 @@ Rectangle {
 
     ColumnLayout {
         id: columnLayout
-        anchors.fill: parent
-        spacing: -10
+        anchors {
+            fill: parent
+            leftMargin: 8
+            rightMargin: 8
+            topMargin: 6
+            bottomMargin: 6
+        }
+        spacing: 2
+
         RowLayout {
-            Layout.alignment: Qt.AlignHCenter
+            Layout.fillWidth: true
+            spacing: 5
             MaterialSymbol {
                 id: symbol
                 fill: 0
-                iconSize: Appearance.font.pixelSize.normal
-                color: Appearance.colors.colOnSurfaceVariant
+                iconSize: 13
+                color: theme.secondary
             }
             StyledText {
                 id: title
-                font.pixelSize: Appearance.font.pixelSize.smaller
-                color: Appearance.colors.colOnSurfaceVariant
+                font.family: theme.monoFont
+                font.pixelSize: 10
+                color: theme.textSecondary
+                Layout.fillWidth: true
+                elide: Text.ElideRight
             }
         }
+
         StyledText {
             id: value
-            Layout.alignment: Qt.AlignHCenter
-            font.pixelSize: Appearance.font.pixelSize.small
-            color: Appearance.colors.colOnSurfaceVariant
+            Layout.fillWidth: true
+            font.family: theme.monoFont
+            font.weight: Font.Bold
+            font.pixelSize: 11
+            color: theme.textPrimary
+            elide: Text.ElideRight
         }
     }
 }

@@ -55,10 +55,10 @@ Item {
         stageAlerts.stopGlitch();
     }
 
-    // Periodic ambient RGB tear + scanline sync across blocks strictly while un-hovered
+    // Frequent ambient RGB tear + scanline sync across blocks strictly while un-hovered
     Timer {
         id: idleGlitchTimer
-        interval: 2100
+        interval: 850
         repeat: true
         running: root.glitchEligible
         onTriggered: {
@@ -68,6 +68,10 @@ Item {
             const idx = root._glitchCycleIdx % candidates.length;
             root._glitchCycleIdx = (root._glitchCycleIdx + 1) % 1000;
             candidates[idx].triggerGlitch(1.0 + Math.random() * 40.0);
+            if (candidates.length > 1 && Math.random() < 0.30) {
+                const pairIdx = (idx + 2) % candidates.length;
+                candidates[pairIdx].triggerGlitch(41.0 + Math.random() * 40.0);
+            }
         }
     }
 

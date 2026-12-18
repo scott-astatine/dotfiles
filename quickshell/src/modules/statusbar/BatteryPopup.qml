@@ -1,22 +1,29 @@
+pragma ComponentBehavior: Bound
+
 import "../../core"
 import "../../components"
-import "../../core"
 import "../../services"
 import QtQuick
 import QtQuick.Layouts
 
 StyledPopup {
     id: root
-    
+    readonly property var theme: hudTheme
+
     ColumnLayout {
         id: columnLayout
-        anchors.centerIn: parent
-        spacing: 4
+        width: Math.max(220, implicitWidth)
+        spacing: 6
 
-        // Header
         StyledPopupHeaderRow {
-            icon: "battery_android_full"
-            label: Translation.tr("Battery")
+            icon: Battery.isCharging ? "battery_charging_full" : "battery_full"
+            label: Translation.tr("Power Telemetry")
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            height: 1
+            color: theme.dividerColor
         }
 
         StyledPopupValueRow {
@@ -26,47 +33,29 @@ StyledPopup {
                 return !(Battery.chargeState == 4 || timeValue <= 0 || power <= 0.01);
             }
             icon: "schedule"
-            label: Battery.isCharging ? Translation.tr("Time to full:") : Translation.tr("Time to empty:")
+            label: Battery.isCharging ? Translation.tr("To full") : Translation.tr("Remaining")
             value: {
                 function formatTime(seconds) {
-                    var h = Math.floor(seconds / 3600);
-                    var m = Math.floor((seconds % 3600) / 60);
-                    if (h > 0)
-                        return `${h}h, ${m}m`;
-                    else
-                        return `${m}m`;
+                    const h = Math.floor(seconds / 3600);
+                    const m = Math.floor((seconds % 3600) / 60);
+                    return h > 0 ? `${h}h ${m}m` : `${m}m`;
                 }
-                if (Battery.isCharging)
-                    return formatTime(Battery.timeToFull);
-                else
-                    return formatTime(Battery.timeToEmpty);
+                return formatTime(Battery.isCharging ? Battery.timeToFull : Battery.timeToEmpty);
             }
         }
 
         StyledPopupValueRow {
-            visible:  !(Battery.chargeState != 4 && Battery.energyRate == 0)
+            visible: !(Battery.chargeState != 4 && Battery.energyRate == 0)
             icon: "bolt"
-            label: {
-                if (Battery.chargeState == 4) {
-                    return Translation.tr("Fully charged");
-                } else if (Battery.chargeState == 1) {
-                    return Translation.tr("Charging:");
-                } else {
-                    return Translation.tr("Discharging:");
-                }
-            }
-            value: {
-                if (Battery.chargeState == 4) {
-                    return "";
-                } else {
-                    return `${Battery.energyRate.toFixed(2)}W`;
-                }
-            }
+            label: Battery.chargeState == 4
+                ? Translation.tr("Status")
+                : (Battery.chargeState == 1 ? Translation.tr("Charging") : Translation.tr("Draw"))
+            value: Battery.chargeState == 4 ? Translation.tr("Full") : `${Battery.energyRate.toFixed(1)} W`
         }
 
         StyledPopupValueRow {
             icon: "heart_check"
-            label: Translation.tr("Health:")
+            label: Translation.tr("Health")
             value: `${(Battery.health).toFixed(1)}%`
         }
     }

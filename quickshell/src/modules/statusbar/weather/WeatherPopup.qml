@@ -1,64 +1,71 @@
+pragma ComponentBehavior: Bound
+
 import ".."
 import "../../../services"
 import "../../../components"
 import "../../../core"
-import "../../../core"
-
 import QtQuick
 import QtQuick.Layouts
-import "../../../core"
 
 StyledPopup {
     id: root
+    readonly property var theme: hudTheme
 
     ColumnLayout {
         id: columnLayout
-        anchors.centerIn: parent
-        implicitWidth: Math.max(header.implicitWidth, gridLayout.implicitWidth)
-        implicitHeight: gridLayout.implicitHeight
-        spacing: 5
+        width: Math.max(header.implicitWidth, gridLayout.implicitWidth, 290)
+        spacing: 8
 
-        // Header
-        ColumnLayout {
+        RowLayout {
             id: header
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 2
+            Layout.fillWidth: true
+            spacing: 8
 
-            RowLayout {
-                Layout.alignment: Qt.AlignHCenter
-                spacing: 6
+            MaterialSymbol {
+                fill: 1
+                text: Icons.getWeatherIcon(Weather.data.wCode) ?? "cloud"
+                iconSize: 20
+                color: theme.accent
+            }
 
-                MaterialSymbol {
-                    fill: 0
-                    font.weight: Font.Medium
-                    text: "location_on"
-                    iconSize: Appearance.font.pixelSize.large
-                    color: Appearance.colors.colOnSurfaceVariant
-                }
-
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 1
                 StyledText {
-                    text: Weather.data.city
-                    font {
-                        weight: Font.Medium
-                        pixelSize: Appearance.font.pixelSize.normal
-                    }
-                    color: Appearance.colors.colOnSurfaceVariant
+                    text: String(Weather.data.city || "LOCAL").toUpperCase()
+                    font.family: theme.monoFont
+                    font.weight: Font.Bold
+                    font.pixelSize: 11
+                    color: theme.textPrimary
+                }
+                StyledText {
+                    font.family: theme.monoFont
+                    font.pixelSize: 10
+                    color: theme.textSecondary
+                    text: `${Weather.data.temp}  ·  ${Translation.tr("Feels like %1").arg(Weather.data.tempFeelsLike)}`
                 }
             }
+
             StyledText {
-                id: temp
-                font.pixelSize: Appearance.font.pixelSize.smaller
-                color: Appearance.colors.colOnSurfaceVariant
-                text: Weather.data.temp + " • " + Translation.tr("Feels like %1").arg(Weather.data.tempFeelsLike)
+                text: Weather.data.lastRefresh
+                font.family: theme.monoFont
+                font.pixelSize: 10
+                color: theme.textMuted
             }
         }
 
-        // Metrics grid
+        Rectangle {
+            Layout.fillWidth: true
+            height: 1
+            color: theme.dividerColor
+        }
+
         GridLayout {
             id: gridLayout
+            Layout.fillWidth: true
             columns: 2
-            rowSpacing: 5
-            columnSpacing: 5
+            rowSpacing: 6
+            columnSpacing: 6
             uniformCellWidths: true
 
             WeatherCard {
@@ -101,17 +108,6 @@ StyledPopup {
                 symbol: "bedtime"
                 value: Weather.data.sunset
             }
-        }
-
-        // Footer: last refresh
-        StyledText {
-            Layout.alignment: Qt.AlignHCenter
-            text: Translation.tr("Last refresh: %1").arg(Weather.data.lastRefresh)
-            font {
-                weight: Font.Medium
-                pixelSize: Appearance.font.pixelSize.smaller
-            }
-            color: Appearance.colors.colOnSurfaceVariant
         }
     }
 }

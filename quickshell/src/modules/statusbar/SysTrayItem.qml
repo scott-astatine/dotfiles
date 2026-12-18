@@ -22,6 +22,7 @@ MouseArea {
     acceptedButtons: Qt.LeftButton | Qt.RightButton
     implicitWidth: 20
     implicitHeight: 20
+    BarTheme { id: theme }
     onPressed: (event) => {
         switch (event.button) {
         case Qt.LeftButton:
@@ -71,29 +72,30 @@ MouseArea {
 
     IconImage {
         id: trayIcon
-        visible: !Config.options.tray.monochromeIcons
+        visible: false
         source: root.item.icon
         anchors.centerIn: parent
-        width: parent.width
-        height: parent.height
+        width: 19
+        height: 19
+    }
+
+    Desaturate {
+        id: desaturatedIcon
+        visible: !Config.options.tray.monochromeIcons
+        anchors.fill: trayIcon
+        source: trayIcon
+        desaturation: 0.72
+        opacity: root.containsMouse ? 0.95 : 0.75
     }
 
     Loader {
         active: Config.options.tray.monochromeIcons
         anchors.fill: trayIcon
-        sourceComponent: Item {
-            Desaturate {
-                id: desaturatedIcon
-                visible: false // There's already color overlay
-                anchors.fill: parent
-                source: trayIcon
-                desaturation: 0.8 // 1.0 means fully grayscale
-            }
-            ColorOverlay {
-                anchors.fill: desaturatedIcon
-                source: desaturatedIcon
-                color: ColorUtils.transparentize(Appearance.colors.colOnLayer0, 0.9)
-            }
+        sourceComponent: ColorOverlay {
+            anchors.fill: parent
+            source: trayIcon
+            color: root.containsMouse ? theme.accent : theme.textSecondary
+            opacity: root.containsMouse ? 0.96 : 0.85
         }
     }
 

@@ -1,5 +1,7 @@
 -- Wispr Flow: starts it at login. Added by its installer, removed by its --uninstall.
-hl.on("hyprland.start", function() hl.exec_cmd("\"/home/scott/.config/wispr-flow/hyprland-autostart\"") end)
+hl.on("hyprland.start", function()
+	hl.exec_cmd('"/home/scott/.config/wispr-flow/hyprland-autostart"')
+end)
 -- Helper function to parse legacy colors.conf dynamically
 
 local function load_colors(file_path)
@@ -84,9 +86,11 @@ hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
 hl.on("hyprland.start", function()
 	hl.exec_cmd("env __NV_PRIME_RENDER_OFFLOAD=0 DRI_PRIME=0 quickshell")
 	hl.exec_cmd("~/.local/bin/setwall --noswitch")
+	hl.exec_cmd("kitty", { workspace = "1" })
+	hl.exec_cmd("kitty", { workspace = "2 silent" })
 	hl.exec_cmd("systemctl --user start hyprpolkitagent")
 	hl.exec_cmd("wl-paste --watch cliphist store")
-	hl.exec_cmd("vocalinux")
+	-- hl.exec_cmd("vocalinux")
 	hl.exec_cmd('if [ -n "$HYPR_BLUETOOTH_DEVICE" ]; then bluetoothctl connect "$HYPR_BLUETOOTH_DEVICE"; fi')
 	hl.exec_cmd("gsettings set org.gnome.desktop.interface gtk-color-scheme dark")
 	hl.exec_cmd("fcitx5 -d")
@@ -128,11 +132,14 @@ hl.config({
 
 		blur = {
 			enabled = true,
-			size = 5,
-			passes = 3,
+			size = 7,
+			passes = 2,
 			ignore_opacity = true,
-			noise = 0.035,
-			brightness = 0.85,
+			contrast = 1.06,
+			brightness = 0.96,
+			vibrancy = 0.28,
+			vibrancy_darkness = 0.15,
+			noise = 0.028,
 		},
 	},
 
@@ -197,6 +204,24 @@ hl.device({
 ---- WINDOWS AND WORKSPACES ---
 -------------------------------
 
+-- Persistent default workspaces (eDP-1: 1 & 4, HDMI-A-1: 2 & 3)
+hl.workspace_rule({ workspace = "1", monitor = "eDP-1", default = true, persistent = true })
+hl.workspace_rule({ workspace = "2", monitor = "HDMI-A-1", default = true, persistent = true })
+hl.workspace_rule({ workspace = "3", monitor = "HDMI-A-1", persistent = true })
+hl.workspace_rule({ workspace = "4", monitor = "eDP-1", persistent = true })
+
+hl.window_rule({
+	name = "zen-workspace-3",
+	match = { class = "^(zen|zen-browser)$" },
+	workspace = "3",
+})
+
+hl.window_rule({
+	name = "discord-workspace-4",
+	match = { class = "^(discord|Discord|discord-canary)$" },
+	workspace = "4 silent",
+})
+
 -- Keep ChatGPT's transparent voice surface free of compositor effects.
 -- The voice surface and main app share the same window class.
 hl.window_rule({
@@ -245,7 +270,7 @@ hl.layer_rule({
 	name = "quickshell-blur",
 	match = { namespace = "^quickshell:.*$" },
 	blur = true,
-	ignore_alpha = 0.25,
+	ignore_alpha = 0.18,
 	xray = false,
 })
 

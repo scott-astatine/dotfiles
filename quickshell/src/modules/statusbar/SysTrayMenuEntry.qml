@@ -21,7 +21,8 @@ RippleButton {
     signal dismiss()
     signal openSubmenu(handle: QsMenuHandle)
 
-    colBackground: menuEntry.isSeparator ? Appearance.m3colors.m3outlineVariant : ColorUtils.transparentize(Appearance.colors.colLayer0)
+    BarTheme { id: theme }
+    colBackground: menuEntry.isSeparator ? theme.dividerColor : ColorUtils.transparentize(theme.popoverBg, 1)
     enabled: !menuEntry.isSeparator
     opacity: 1
 

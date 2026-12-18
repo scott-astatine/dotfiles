@@ -192,54 +192,17 @@ ContentPage {
             }
         }
 
-        ContentSubsection {
-            title: Translation.tr("Security")
-
-            ConfigSwitch {
-                buttonIcon: "settings_power"
-                text: Translation.tr('Require password to power off/restart')
-                checked: Config.options.lock.security.requirePasswordToPower
-                onCheckedChanged: {
-                    Config.options.lock.security.requirePasswordToPower = checked;
-                }
-                StyledToolTip {
-                    text: Translation.tr("Remember that on most devices one can always hold the power button to force shutdown\nThis only makes it a tiny bit harder for accidents to happen")
-                }
-            }
-
-            ConfigSwitch {
-                buttonIcon: "key_vertical"
-                text: Translation.tr('Also unlock keyring')
-                checked: Config.options.lock.security.unlockKeyring
-                onCheckedChanged: {
-                    Config.options.lock.security.unlockKeyring = checked;
-                }
-                StyledToolTip {
-                    text: Translation.tr("This is usually safe and needed for your browser and AI sidebar anyway\nMostly useful for those who use lock on startup instead of a display manager that does it (GDM, SDDM, etc.)")
-                }
+        ConfigSwitch {
+            buttonIcon: "key_vertical"
+            text: Translation.tr('Also unlock keyring on unlock')
+            checked: Config.options.lock.security.unlockKeyring
+            onCheckedChanged: {
+                Config.options.lock.security.unlockKeyring = checked;
             }
         }
 
         ContentSubsection {
-            title: Translation.tr("Style: general")
-
-            ConfigSwitch {
-                buttonIcon: "center_focus_weak"
-                text: Translation.tr('Center clock')
-                checked: Config.options.lock.centerClock
-                onCheckedChanged: {
-                    Config.options.lock.centerClock = checked;
-                }
-            }
-
-            ConfigSwitch {
-                buttonIcon: "info"
-                text: Translation.tr('Show "Locked" text')
-                checked: Config.options.lock.showLockedText
-                onCheckedChanged: {
-                    Config.options.lock.showLockedText = checked;
-                }
-            }
+            title: Translation.tr("Style")
 
             ConfigSwitch {
                 buttonIcon: "shapes"
@@ -527,41 +490,11 @@ ContentPage {
 
     ContentSection {
         icon: "side_navigation"
-        title: Translation.tr("Sidebars")
-
-        ConfigSwitch {
-            buttonIcon: "memory"
-            text: Translation.tr('Keep right sidebar loaded')
-            checked: Config.options.sidebar.keepRightSidebarLoaded
-            onCheckedChanged: {
-                Config.options.sidebar.keepRightSidebarLoaded = checked;
-            }
-            StyledToolTip {
-                text: Translation.tr("When enabled keeps the content of the right sidebar loaded to reduce the delay when opening,\nat the cost of around 15MB of consistent RAM usage. Delay significance depends on your system's performance.\nUsing a custom kernel like linux-cachyos might help")
-            }
-        }
-
-        ConfigSwitch {
-            buttonIcon: "translate"
-            text: Translation.tr('Enable translator')
-            checked: Config.options.sidebar.translator.enable
-            onCheckedChanged: {
-                Config.options.sidebar.translator.enable = checked;
-            }
-        }
-
-        ConfigSwitch {
-            buttonIcon: "subtitles"
-            text: Translation.tr('AI sidebar text fade-in effect')
-            checked: Config.options.sidebar.ai.textFadeIn
-            onCheckedChanged: {
-                Config.options.sidebar.ai.textFadeIn = checked;
-            }
-        }
+        title: Translation.tr("Sidebar Corner Trigger")
 
         ContentSubsection {
             title: Translation.tr("Corner open")
-            tooltip: Translation.tr("Allows you to open sidebars by clicking or hovering screen corners regardless of bar position")
+            tooltip: Translation.tr("Allows you to open the right panel by clicking or hovering screen corners")
             ConfigRow {
                 uniform: true
                 ConfigSwitch {
@@ -793,20 +726,6 @@ ContentPage {
                         value: 1
                     }
                 ]
-            }
-        }
-    }
-
-    ContentSection {
-        icon: "wallpaper_slideshow"
-        title: Translation.tr("Wallpaper selector")
-
-        ConfigSwitch {
-            buttonIcon: "ad"
-            text: Translation.tr('Use system file picker')
-            checked: Config.options.wallpaperSelector.useSystemFileDialog
-            onCheckedChanged: {
-                Config.options.wallpaperSelector.useSystemFileDialog = checked;
             }
         }
     }

@@ -1,31 +1,30 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import "../../components"
-import QtQuick.Layouts
-import "../../core"
 import "../../core"
 
 Row {
     id: root
     required property var icon
     required property var label
-    spacing: 5
+    BarTheme { id: theme }
+    spacing: 6
 
     MaterialSymbol {
         anchors.verticalCenter: parent.verticalCenter
-        fill: 0
-        font.weight: Font.DemiBold
+        fill: 1
         text: root.icon
-        iconSize: Appearance.font.pixelSize.large
-        color: Appearance.colors.colOnSurfaceVariant
+        iconSize: 15
+        color: theme.accent
     }
 
     StyledText {
         anchors.verticalCenter: parent.verticalCenter
-        text: root.label
-        font {
-            weight: Font.DemiBold
-            pixelSize: Appearance.font.pixelSize.normal
-        }
-        color: Appearance.colors.colOnSurfaceVariant
+        text: String(root.label).toUpperCase()
+        font.family: theme.monoFont
+        font.weight: Font.Bold
+        font.pixelSize: 11
+        color: theme.textPrimary
     }
 }

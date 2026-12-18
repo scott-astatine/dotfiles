@@ -8,14 +8,12 @@ import Quickshell.Wayland
 import Quickshell.Hyprland
 import "../../services"
 import "../../core"
-import "../../services"
-import "../../core"
-import "../../core"
 
 Scope {
     id: bar
     property bool extraCondition: true
     property bool showBarBackground: Config.options.bar.showBackground
+    BarTheme { id: barTheme }
 
     Variants {
         // For each monitor
@@ -151,6 +149,7 @@ Scope {
                             left: parent.left
                             right: parent.right
                             top: barContent.bottom
+                            topMargin: -barContent.notchDepth
                             bottom: undefined
                         }
                         height: Appearance.rounding.screenRounding
@@ -168,6 +167,11 @@ Scope {
                                     bottom: barContent.top
                                 }
                             }
+                            PropertyChanges {
+                                target: roundDecorators
+                                anchors.topMargin: 0
+                                anchors.bottomMargin: -barContent.notchDepth
+                            }
                         }
 
                         sourceComponent: Item {
@@ -181,7 +185,7 @@ Scope {
                                 }
 
                                 implicitSize: Appearance.rounding.screenRounding
-                                color: showBarBackground ? Appearance.colors.colLayer0 : "transparent"
+                                color: showBarBackground ? barTheme.barBg : "transparent"
 
                                 corner: RoundCorner.CornerEnum.TopLeft
                                 states: State {
@@ -200,7 +204,7 @@ Scope {
                                     bottom: Config.options.bar.bottom ? parent.bottom : undefined
                                 }
                                 implicitSize: Appearance.rounding.screenRounding
-                                color: showBarBackground ? Appearance.colors.colLayer0 : "transparent"
+                                color: showBarBackground ? barTheme.barBg : "transparent"
 
                                 corner: RoundCorner.CornerEnum.TopRight
                                 states: State {

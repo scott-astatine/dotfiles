@@ -12,6 +12,10 @@ import Quickshell.Services.Pipewire
 Singleton {
     id: root
 
-    property bool screenSharing: Pipewire.linkGroups.values.filter(pwlg => pwlg.source.type === PwNodeType.VideoSource).map(pwlg => pwlg.target)
-    property bool micActive: Pipewire.linkGroups.values.filter(pwlg => pwlg.source.type === PwNodeType.AudioSource && pwlg.target.type === PwNodeType.AudioInStream).map(pwlg => pwlg.target)
+    readonly property bool screenSharing: Pipewire.linkGroups.values.some(
+        pwlg => pwlg?.source?.type === PwNodeType.VideoSource
+    )
+    readonly property bool micActive: Pipewire.linkGroups.values.some(
+        pwlg => pwlg?.source?.type === PwNodeType.AudioSource && pwlg?.target?.type === PwNodeType.AudioInStream
+    )
 }

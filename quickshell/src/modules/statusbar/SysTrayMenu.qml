@@ -73,11 +73,13 @@ PopupWindow {
                 margins: root.padding
             }
 
-            color: Appearance.colors.colLayer0
-            radius: Appearance.rounding.windowRounding
+            color: theme.popoverBg
+            radius: 8
             border.width: 1
-            border.color: Appearance.colors.colLayer0Border
+            border.color: theme.pillBorderStrong
             clip: true
+
+            BarTheme { id: theme }
 
             opacity: 0
             Component.onCompleted: opacity = 1

@@ -19,7 +19,6 @@ Singleton {
     property bool sidebarRightShowBluetooth: false
     property bool wifiPopupOpen: false
     property bool bluetoothPopupOpen: false
-    property bool mediaControlsOpen: false
     property bool osdBrightnessOpen: false
     property bool osdVolumeOpen: false
     property bool oskOpen: false

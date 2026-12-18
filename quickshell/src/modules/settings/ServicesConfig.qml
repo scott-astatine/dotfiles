@@ -3,27 +3,9 @@ import "../../components"
 import QtQuick.Layouts
 import "../../services"
 import "../../core"
-import "../../core"
 
 ContentPage {
     forceWidth: true
-
-    ContentSection {
-        icon: "neurology"
-        title: Translation.tr("AI")
-
-        MaterialTextArea {
-            Layout.fillWidth: true
-            placeholderText: Translation.tr("System prompt")
-            text: Config.options.ai.systemPrompt
-            wrapMode: TextEdit.Wrap
-            onTextChanged: {
-                Qt.callLater(() => {
-                    Config.options.ai.systemPrompt = text;
-                });
-            }
-        }
-    }
 
     ContentSection {
         icon: "cell_tower"

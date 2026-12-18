@@ -72,8 +72,8 @@ Item {
 
             // macOS-style top-left frosted specular sheen + subtle frosted micro-grain
             const glassSheen = ctx.createLinearGradient(0, 0, w * 0.45, h * 0.7);
-            glassSheen.addColorStop(0.0, Qt.rgba(1.0, 1.0, 1.0, 0.13));
-            glassSheen.addColorStop(0.35, Qt.rgba(cCyan.r, cCyan.g, cCyan.b, 0.04));
+            glassSheen.addColorStop(0.0, Qt.rgba(1.0, 1.0, 1.0, 0.17));
+            glassSheen.addColorStop(0.35, Qt.rgba(cCyan.r, cCyan.g, cCyan.b, 0.05));
             glassSheen.addColorStop(1.0, Qt.rgba(cMagenta.r, cMagenta.g, cMagenta.b, 0.04));
             ctx.fillStyle = glassSheen;
             ctx.fill();
@@ -112,9 +112,9 @@ Item {
             ctx.lineTo(rimPad, rimPad + rc);
             ctx.closePath();
             const rimGrad = ctx.createLinearGradient(0, 0, 0, h);
-            rimGrad.addColorStop(0.0, Qt.rgba(1.0, 1.0, 1.0, 0.16));
-            rimGrad.addColorStop(0.5, Qt.rgba(1.0, 1.0, 1.0, 0.05));
-            rimGrad.addColorStop(1.0, Qt.rgba(1.0, 1.0, 1.0, 0.09));
+            rimGrad.addColorStop(0.0, Qt.rgba(1.0, 1.0, 1.0, 0.24));
+            rimGrad.addColorStop(0.5, Qt.rgba(1.0, 1.0, 1.0, 0.07));
+            rimGrad.addColorStop(1.0, Qt.rgba(1.0, 1.0, 1.0, 0.12));
             ctx.strokeStyle = rimGrad;
             ctx.lineWidth = 1;
             ctx.stroke();

@@ -32,19 +32,19 @@ void main() {
     float env = sin(p * 3.14159);
     float stepTick = floor(p * 7.0);
 
-    // Subtle horizontal slice bands (Kinetic Signal Sync)
-    float sliceFreq = mix(11.0, 22.0, fract(seed * 1.37));
+    // Horizontal slice bands (Kinetic Signal Sync)
+    float sliceFreq = mix(10.0, 22.0, fract(seed * 1.37));
     float bandId = floor(uv.y * sliceFreq);
     float rBand = hash12(vec2(bandId + seed, stepTick));
-    float isTorn = step(0.76, rBand);
+    float isTorn = step(0.68, rBand);
 
-    float dx = (hash12(vec2(bandId * 3.1, stepTick + seed)) - 0.5) * 0.042 * env * isTorn;
+    float dx = (hash12(vec2(bandId * 3.1, stepTick + seed)) - 0.5) * 0.056 * env * isTorn;
 
     // Fine scanline micro-jitter
     float fineLine = floor(uv.y * resolution.y * 0.35);
-    float fineJit = (hash12(vec2(fineLine, stepTick)) - 0.5) * 0.004 * env * step(0.84, hash12(vec2(fineLine + seed, stepTick)));
+    float fineJit = (hash12(vec2(fineLine, stepTick)) - 0.5) * 0.006 * env * step(0.78, hash12(vec2(fineLine + seed, stepTick)));
 
-    float splitAmp = (0.0045 + 0.011 * isTorn) * env;
+    float splitAmp = (0.0065 + 0.015 * isTorn) * env;
     vec2 uvCenter = clamp(uv + vec2(dx + fineJit, 0.0), vec2(0.0), vec2(1.0));
     vec2 uvR = clamp(uvCenter + vec2(splitAmp, 0.0), vec2(0.0), vec2(1.0));
     vec2 uvB = clamp(uvCenter - vec2(splitAmp, 0.0), vec2(0.0), vec2(1.0));
@@ -55,12 +55,12 @@ void main() {
 
     // Recombine RGB chromatic tear cleanly in premultiplied space
     vec3 tornRgb = vec3(sampR.r, base.g, sampB.b);
-    float outAlpha = clamp(max(base.a, max(sampR.a, sampB.a) * (0.45 * isTorn + 0.35)), 0.0, 1.0);
+    float outAlpha = clamp(max(base.a, max(sampR.a, sampB.a) * (0.55 * isTorn + 0.35)), 0.0, 1.0);
 
     // Sweeping horizontal CRT scanline shimmer restricted inside visible HUD alpha
-    float scan = 0.5 + 0.5 * sin(uv.y * resolution.y * 0.78 + p * 26.0);
-    float scanMask = step(0.72, scan) * env * 0.16 * outAlpha;
-    vec3 finalRgb = clamp(tornRgb + accentColor.rgb * (scanMask + isTorn * 0.09 * env * outAlpha), vec3(0.0), vec3(1.0));
+    float scan = 0.5 + 0.5 * sin(uv.y * resolution.y * 0.78 + p * 28.0);
+    float scanMask = step(0.68, scan) * env * 0.24 * outAlpha;
+    vec3 finalRgb = clamp(tornRgb + accentColor.rgb * (scanMask + isTorn * 0.14 * env * outAlpha), vec3(0.0), vec3(1.0));
 
     fragColor = vec4(finalRgb, outAlpha) * qt_Opacity;
 }

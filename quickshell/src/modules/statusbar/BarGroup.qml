@@ -1,45 +1,50 @@
+pragma ComponentBehavior: Bound
+
 import "../../core"
-import "../../components"
 import QtQuick
 import QtQuick.Layouts
 
 Item {
     id: root
-    property bool vertical: false
-    property real padding: 5
-    implicitWidth: vertical ? Appearance.sizes.baseVerticalBarWidth : (gridLayout.implicitWidth + padding * 2)
-    implicitHeight: vertical ? (gridLayout.implicitHeight + padding * 2) : Appearance.sizes.baseBarHeight
+    property real padding: 6
+    property real chamfer: 4.5
+    property bool highlighted: false
+    property bool showTicks: false
+    property color backgroundColor: theme.pillBg
+    property color borderColor: highlighted ? theme.accent : theme.pillBorder
+
+    BarTheme { id: theme }
+
+    function triggerSweep() {
+        backdrop.triggerSweep();
+    }
+
+    implicitWidth: gridLayout.implicitWidth + padding * 2
+    implicitHeight: Math.min(Appearance.sizes.baseBarHeight - 10, Math.max(theme.capsuleHeight, gridLayout.implicitHeight + 4))
     default property alias items: gridLayout.children
 
-    Rectangle {
-        id: background
-        anchors {
-            fill: parent
-            topMargin: root.vertical ? 0 : 4
-            bottomMargin: root.vertical ? 0 : 4
-            leftMargin: root.vertical ? 4 : 0
-            rightMargin: root.vertical ? 4 : 0
-        }
-        color: Config.options?.bar.borderless ? "transparent" : Appearance.colors.colLayer1
-        radius: Appearance.rounding.small
-        Behavior on color {
-            ColorAnimation { duration: 400; easing.type: Easing.OutCubic }
-        }
+    HudPillCanvas {
+        id: backdrop
+        anchors.fill: parent
+        visible: !Config.options?.bar.borderless
+        chamfer: root.chamfer
+        fillColor: root.backgroundColor
+        borderColor: root.borderColor
+        showTicks: root.showTicks
+        sheenOpacity: root.highlighted ? 0.16 : 0.10
     }
 
     GridLayout {
         id: gridLayout
-        columns: root.vertical ? 1 : -1
+        columns: -1
         anchors {
-            verticalCenter: root.vertical ? undefined : parent.verticalCenter
-            horizontalCenter: root.vertical ? parent.horizontalCenter : undefined
-            left: root.vertical ? undefined : parent.left
-            right: root.vertical ? undefined : parent.right
-            top: root.vertical ? parent.top : undefined
-            bottom: root.vertical ? parent.bottom : undefined
-            margins: root.padding
+            verticalCenter: parent.verticalCenter
+            left: parent.left
+            right: parent.right
+            leftMargin: root.padding
+            rightMargin: root.padding
         }
         columnSpacing: 4
-        rowSpacing: 12
+        rowSpacing: 4
     }
 }

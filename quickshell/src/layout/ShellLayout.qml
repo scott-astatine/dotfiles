@@ -8,7 +8,6 @@ import "../modules/statusbar"
 import "../modules/cheatsheet"
 import "../modules/dock"
 import "../modules/lockscreen"
-import "../modules/media"
 import "../modules/notifications"
 import "../modules/osd"
 import "../modules/onScreenKeyboard"
@@ -35,7 +34,6 @@ Scope {
     Dock { extraCondition: Config.options.dock.enable }
     FileExplorer {}
     Lock {}
-    MediaControls {}
     NotificationPopup {}
     OnScreenDisplay {}
     OnScreenKeyboard {}

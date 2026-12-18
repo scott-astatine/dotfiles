@@ -12,23 +12,29 @@ import QtQuick
 QtObject {
     id: root
 
-    // Smoked dark glass surfaces derived from Appearance.semantic + glass
+    // Frosted smoked-glass surfaces driven cleanly by Appearance.glassPanelOpacity / glassCardOpacity
     readonly property color frameBg: ColorUtils.applyAlpha(
-        ColorUtils.mix(Appearance.semantic.background, Appearance.glass.panelBg, 0.72),
-        0.84
+        ColorUtils.mix(Appearance.semantic.background, Appearance.glass.panelBg, 0.48),
+        Appearance.glassPanelOpacity
     )
     readonly property color expandedFrameBg: ColorUtils.applyAlpha(
-        ColorUtils.mix(Appearance.semantic.background, Appearance.glass.expandedPanelBg, 0.65),
-        0.92
+        ColorUtils.mix(Appearance.semantic.background, Appearance.glass.expandedPanelBg, 0.50),
+        Math.min(0.92, Appearance.glassPanelOpacity + 0.16)
     )
     readonly property color expandedViewportBg: Appearance.glass.expandedViewportBg
     readonly property color cardBg: ColorUtils.applyAlpha(
-        ColorUtils.mix(Appearance.semantic.surface, Appearance.glass.cardBg, 0.65),
-        0.64
+        ColorUtils.mix(Appearance.semantic.surface, Appearance.glass.cardBg, 0.48),
+        Appearance.glassCardOpacity
     )
     readonly property color centerBg: Appearance.glass.centerBg
-    readonly property color floatingBg: ColorUtils.applyAlpha(Appearance.semantic.surfaceSecondary, 0.72)
-    readonly property color inputBg: ColorUtils.applyAlpha(Appearance.semantic.surfaceSecondary, 0.80)
+    readonly property color floatingBg: ColorUtils.applyAlpha(
+        Appearance.semantic.surfaceSecondary,
+        Math.min(0.75, Appearance.glassCardOpacity + 0.12)
+    )
+    readonly property color inputBg: ColorUtils.applyAlpha(
+        Appearance.semantic.surfaceSecondary,
+        Math.min(0.82, Appearance.glassCardOpacity + 0.18)
+    )
     readonly property color keycapBg: Appearance.glass.keycapBg
     readonly property color keycapBorder: Appearance.glass.keycapBorder
     readonly property color tooltipBg: Appearance.glass.popoverBg

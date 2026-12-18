@@ -29,6 +29,13 @@ Singleton {
     property real autoContentTransparency: 0.73
     property real backgroundTransparency: Config?.options.appearance.transparency.enable ? (Config?.options.appearance.transparency.automatic ? autoBackgroundTransparency : Config?.options.appearance.transparency.backgroundTransparency) : 0
     property real contentTransparency: Config?.options.appearance.transparency.enable ? (Config?.options.appearance.transparency.automatic ? autoContentTransparency : Config?.options.appearance.transparency.contentTransparency) : 0
+    // Balanced frosted-glass opacity factors used by HUD panels, bar, and cards
+    readonly property real glassPanelOpacity: Config?.options.appearance.transparency.enable
+        ? (0.82 - 0.52 * Math.max(0.0, Math.min(1.0, backgroundTransparency)))
+        : 0.46
+    readonly property real glassCardOpacity: Config?.options.appearance.transparency.enable
+        ? (0.56 - 0.40 * Math.max(0.0, Math.min(1.0, contentTransparency)))
+        : 0.22
 
     m3colors: QtObject {
         readonly property bool darkmode: true
@@ -447,7 +454,7 @@ Singleton {
     }
 
     sizes: QtObject {
-        property real baseBarHeight: 40
+        property real baseBarHeight: 49
         property real barHeight: Config.options.bar.cornerStyle === 1 ? 
             (baseBarHeight + root.sizes.hyprlandGapsOut * 2) : baseBarHeight
         property real barCenterSideModuleWidth: Config.options?.bar.verbose ? 360 : 140

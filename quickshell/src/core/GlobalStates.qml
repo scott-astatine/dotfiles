@@ -13,7 +13,6 @@ Singleton {
     id: root
     property bool barOpen: true
     property bool crosshairOpen: false
-    property bool sidebarLeftOpen: false
     property bool sidebarRightOpen: false
     property bool sidebarRightShowWifi: false
     property bool sidebarRightShowBluetooth: false

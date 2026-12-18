@@ -21,8 +21,8 @@ A custom keyboard-first Arch Linux desktop powered by **Hyprland (`>= 0.55.0` Lu
 - **Right Operations Center, Connectivity Hub & Lockscreen**
   - Block-staged **Right Sidebar** ([drawers/right](file:///home/scott/Projects/remote-repos/dotfiles/quickshell/src/modules/drawers/right)) with real-time mic waveform, media card, calendar, and notification center (`hud_glitch` + vapor dissolve).
   - Keyboard-centric **Wi-Fi / Bluetooth Hub** ([connectivity](file:///home/scott/Projects/remote-repos/dotfiles/quickshell/src/modules/connectivity)) and custom PAM **HUD Lockscreen** ([lockscreen](file:///home/scott/Projects/remote-repos/dotfiles/quickshell/src/modules/lockscreen)) with monitor resolution telemetry.
-- **Wallpaper Picker & OKLab Palette Engine**
-  - Dedicated Static, Video (`mpvpaper`), Custom Explorer, and Online Random Anime tabs with perceptual OKLab theme generation ([extract_colors.py](file:///home/scott/Projects/remote-repos/dotfiles/quickshell/src/scripts/wallpaper/extract_colors.py)) syncing Quickshell, Hyprland, Kitty, and Tmux, plus a bundled fallback wallpaper ([default_wallpaper.jpg](file:///home/scott/Projects/remote-repos/dotfiles/quickshell/assets/default_wallpaper.jpg)).
+- **Wallpaper Picker, Theme Cursor & OKLab Palette Engine**
+  - Dedicated Static, Video (`mpvpaper`), Custom Explorer, and Online Random Anime tabs with perceptual OKLab theme generation ([extract_colors.py](file:///home/scott/Projects/remote-repos/dotfiles/quickshell/src/scripts/wallpaper/extract_colors.py)) syncing Quickshell, Hyprland, Kitty, Tmux, and a live theme-colored **Cockpit-HUD** vector cursor ([generate_cursor.py](file:///home/scott/Projects/remote-repos/dotfiles/quickshell/src/scripts/cursor/generate_cursor.py) with animated `progress`/`wait` radar spinners), plus a bundled fallback wallpaper ([default_wallpaper.jpg](file:///home/scott/Projects/remote-repos/dotfiles/quickshell/assets/default_wallpaper.jpg)).
 
 ---
 

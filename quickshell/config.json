@@ -18,6 +18,10 @@
         "tool": "functions"
     },
     "appearance": {
+        "cursor": {
+            "size": 48,
+            "themeSync": true
+        },
         "extraBackgroundTint": true,
         "fakeScreenRounding": 2,
         "fonts": {
@@ -52,15 +56,11 @@
         }
     },
     "apps": {
-        "bluetooth": "blueman-manager",
         "changePassword": "kitty -1 --hold=yes fish -i -c 'passwd'",
-        "manageUser": "kcmshell6 kcm_users",
-        "network": "nm-connection-editor",
-        "networkEthernet": "nm-connection-editor",
         "taskManager": "kitty --hold btop",
         "terminal": "kitty -1",
         "update": "kitty -1 --hold=yes fish -i -c 'pkexec pacman -Syu'",
-        "volumeMixer": "~/.config/hypr/hyprland/scripts/launch_first_available.sh \"pavucontrol-qt\" \"pavucontrol\""
+        "volumeMixer": "command -v pavucontrol-qt >/dev/null && exec pavucontrol-qt || command -v pavucontrol >/dev/null && exec pavucontrol || exec easyeffects"
     },
     "audio": {
         "protection": {
@@ -173,14 +173,6 @@
             "clickToShow": false
         },
         "topLeftIcon": "arch",
-        "utilButtons": {
-            "showColorPicker": false,
-            "showKeyboardToggle": true,
-            "showMicToggle": false,
-            "showPerformanceProfileToggle": false,
-            "showScreenRecord": false,
-            "showScreenSnip": true
-        },
         "verbose": true,
         "vertical": false,
         "weather": {
@@ -245,7 +237,7 @@
     },
     "fileExplorer": {
         "defaultPath": "",
-        "lastVisitedPath": "",
+        "lastVisitedPath": "/home/scott/Bilder",
         "marks": [
         ],
         "pinnedPlaces": [
@@ -303,8 +295,7 @@
             "requirePasswordToPower": false,
             "unlockKeyring": true
         },
-        "showLockedText": true,
-        "useHyprlock": false
+        "showLockedText": true
     },
     "media": {
         "filterDuplicatePlayers": true
@@ -393,7 +384,6 @@
         "prefix": {
             "action": "/",
             "app": ">",
-            "clipboard": ";",
             "emojis": ":",
             "math": "=",
             "shellCommand": "$",
@@ -403,9 +393,6 @@
         "sloppy": false
     },
     "sidebar": {
-        "ai": {
-            "textFadeIn": false
-        },
         "cornerOpen": {
             "bottom": false,
             "clickless": false,
@@ -417,12 +404,8 @@
             "valueScroll": true,
             "visualize": false
         },
-        "displayName": "",
-        "keepRightSidebarLoaded": true,
-        "translator": {
-            "delay": 300,
-            "enable": false
-        }
+        "displayName": "이영수",
+        "keepRightSidebarLoaded": true
     },
     "sounds": {
         "battery": true,
@@ -451,39 +434,6 @@
         ],
         "showItemId": false
     },
-    "tweaks": {
-        "actionCenter": {
-            "toggles": [
-                "network",
-                "bluetooth",
-                "easyEffects",
-                "powerProfile",
-                "idleInhibitor",
-                "nightLight",
-                "antiFlashbang",
-                "cloudflareWarp",
-                "mic",
-                "musicRecognition",
-                "notifications",
-                "onScreenKeyboard",
-                "gameMode",
-                "screenSnip",
-                "colorPicker"
-            ]
-        },
-        "bar": {
-            "bottom": true,
-            "leftAlignApps": false
-        },
-        "calendar": {
-            "force2CharDayOfWeek": true
-        },
-        "tweaks": {
-            "smootherMenuAnimations": true,
-            "smootherSearchBar": true,
-            "switchHandlePositionFix": true
-        }
-    },
     "updates": {
         "adviseUpdateThreshold": 75,
         "checkInterval": 120,
@@ -498,32 +448,5 @@
     "windows": {
         "centerTitle": true,
         "showTitlebar": true
-    },
-    "workSafety": {
-        "enable": {
-            "clipboard": false,
-            "wallpaper": false
-        },
-        "triggerCondition": {
-            "fileKeywords": [
-                "nsfw",
-                "spoiler"
-            ],
-            "linkKeywords": [
-                "porn"
-            ],
-            "networkNameKeywords": [
-                "airport",
-                "cafe",
-                "college",
-                "company",
-                "eduroam",
-                "free",
-                "guest",
-                "public",
-                "school",
-                "university"
-            ]
-        }
     }
 }

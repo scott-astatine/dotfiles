@@ -172,5 +172,39 @@ Flickable {
                 onPicked: val => Config.options.appearance.fakeScreenRounding = val
             }
         }
+
+        // 5. Dynamic Theme-Synced HUD Cursor
+        SettingsHudPrimitives.HudSectionCard {
+            theme: root.theme
+            title: Translation.tr("Dynamic HUD Cursor")
+            icon: "arrow_selector_tool"
+            badge: "COCKPIT-HUD"
+            visible: root.matches("cursor pointer theme cockpit hud size")
+
+            SettingsHudPrimitives.HudToggleRow {
+                theme: root.theme
+                label: Translation.tr("Sync cursor colors with wallpaper palette")
+                description: Translation.tr("Rebuilds vector Hyprcursor + Xcursor pack on palette updates")
+                checked: Config.options?.appearance?.cursor?.themeSync ?? true
+                onToggled: v => Config.options.appearance.cursor.themeSync = v
+            }
+
+            SettingsHudPrimitives.HudSliderRow {
+                theme: root.theme
+                label: Translation.tr("Cursor size")
+                from: 24; to: 64; stepSize: 4; suffix: " px"
+                value: Config.options?.appearance?.cursor?.size ?? 48
+                onMoved: v => Config.options.appearance.cursor.size = v
+            }
+
+            SettingsHudPrimitives.HudActionRow {
+                theme: root.theme
+                label: Translation.tr("Rebuild & reload Cockpit-HUD cursor")
+                description: Translation.tr("Compiles SVG + animated progress/wait spinners with active accents")
+                buttonText: Translation.tr("REBUILD")
+                icon: "refresh"
+                onTriggered: PaletteManager.regenerateCursor()
+            }
+        }
     }
 }

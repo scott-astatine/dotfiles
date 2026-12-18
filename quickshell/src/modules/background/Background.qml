@@ -47,7 +47,7 @@ Variants {
         readonly property string activeRawPath: (Wallpapers.previewActive && Wallpapers.previewWallpaperPath) ? Wallpapers.previewWallpaperPath : committedWallpaperPath
         property bool wallpaperIsVideo: activeRawPath.endsWith(".mp4") || activeRawPath.endsWith(".webm") || activeRawPath.endsWith(".mkv") || activeRawPath.endsWith(".avi") || activeRawPath.endsWith(".mov")
         readonly property bool committedIsVideo: committedWallpaperPath.endsWith(".mp4") || committedWallpaperPath.endsWith(".webm") || committedWallpaperPath.endsWith(".mkv") || committedWallpaperPath.endsWith(".avi") || committedWallpaperPath.endsWith(".mov")
-        readonly property bool videoPlayingUnderneath: !bgRoot.wallpaperSafetyTriggered && !GlobalStates.screenLocked && (
+        readonly property bool videoPlayingUnderneath: !GlobalStates.screenLocked && (
             (Wallpapers.previewActive && Wallpapers.previewIsVideo && Wallpapers.previewVideoPlaying)
             || (!Wallpapers.previewActive && bgRoot.committedIsVideo && Wallpapers.activeVideoPlaying)
         )
@@ -55,12 +55,6 @@ Variants {
             ? ((Wallpapers.previewActive && Wallpapers.previewThumbnailPath) ? Wallpapers.previewThumbnailPath : (Config.options.background.thumbnailPath || ""))
             : activeRawPath
         property string lastRenderedSource: ""
-        property bool wallpaperSafetyTriggered: {
-            const enabled = Config.options.workSafety.enable.wallpaper;
-            const sensitiveWallpaper = (CF.StringUtils.stringListContainsSubstring(wallpaperPath.toLowerCase(), Config.options.workSafety.triggerCondition.fileKeywords));
-            const sensitiveNetwork = (CF.StringUtils.stringListContainsSubstring(Network.networkName.toLowerCase(), Config.options.workSafety.triggerCondition.networkNameKeywords));
-            return enabled && sensitiveWallpaper && sensitiveNetwork;
-        }
         readonly property real parallaxRation: Config.options.background.parallax.workspaceZoom
         property real minSuitableScale: 1 // Some reasonable init, to be updated
         property real effectiveWallpaperScale: minSuitableScale * parallaxRation
@@ -75,11 +69,9 @@ Variants {
         property bool shouldBlur: (GlobalStates.screenLocked && Config.options.lock.blur.enable)
         property color dominantColor: Appearance.colors.colPrimary // Default, to be changed
         property bool dominantColorIsDark: dominantColor.hslLightness < 0.5
-        property color colText: {
-            if (wallpaperSafetyTriggered)
-                return CF.ColorUtils.mix(Appearance.colors.colOnLayer0, Appearance.colors.colPrimary, 0.75);
-            return (GlobalStates.screenLocked && shouldBlur) ? Appearance.colors.colOnLayer0 : CF.ColorUtils.colorWithLightness(Appearance.colors.colPrimary, (dominantColorIsDark ? 0.8 : 0.12));
-        }
+        property color colText: (GlobalStates.screenLocked && shouldBlur)
+            ? Appearance.colors.colOnLayer0
+            : CF.ColorUtils.colorWithLightness(Appearance.colors.colPrimary, (dominantColorIsDark ? 0.8 : 0.12))
         Behavior on colText {
             animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
         }
@@ -96,11 +88,7 @@ Variants {
             left: true
             right: true
         }
-        color: {
-            if (!bgRoot.wallpaperSafetyTriggered || bgRoot.wallpaperIsVideo)
-                return "transparent";
-            return CF.ColorUtils.mix(Appearance.colors.colLayer0, Appearance.colors.colPrimary, 0.75);
-        }
+        color: "transparent"
         Behavior on color {
             animation: Appearance.animation.elementMoveFast.colorAnimation.createObject(this)
         }
@@ -145,7 +133,9 @@ Variants {
             }
         }
 
-        property string activeWallpaperSource: bgRoot.wallpaperSafetyTriggered ? "" : (bgRoot.wallpaperPath ? (bgRoot.wallpaperPath.startsWith("file://") ? `${bgRoot.wallpaperPath}?v=${bgRoot.reloadToken}` : `file://${bgRoot.wallpaperPath}?v=${bgRoot.reloadToken}`) : `file://${bgRoot.fallbackWallpaperPath}`)
+        property string activeWallpaperSource: bgRoot.wallpaperPath
+            ? (bgRoot.wallpaperPath.startsWith("file://") ? `${bgRoot.wallpaperPath}?v=${bgRoot.reloadToken}` : `file://${bgRoot.wallpaperPath}?v=${bgRoot.reloadToken}`)
+            : `file://${bgRoot.fallbackWallpaperPath}`
 
         onActiveWallpaperSourceChanged: {
             prevWallpaper.source = bgRoot.lastRenderedSource || "";
@@ -205,7 +195,7 @@ Variants {
                     }
                     if (Config.options.background.parallax.enableSidebar) {
                         let sidebarFraction = bgRoot.parallaxRation / bgRoot.workspaceChunkSize / 2;
-                        usedFraction += (sidebarFraction * GlobalStates.sidebarRightOpen - sidebarFraction * GlobalStates.sidebarLeftOpen);
+                        usedFraction += sidebarFraction * GlobalStates.sidebarRightOpen;
                     }
                     return Math.max(0, Math.min(1, usedFraction));
                 }

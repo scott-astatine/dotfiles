@@ -42,6 +42,15 @@ Item {
     property var selectedPaths: []
     property var clipboardPaths: []
     property string clipboardOp: "" // "copy" | "cut"
+    property bool externalDragActive: false
+    property var externalDragPaths: []
+    property int _dragGen: 0
+    property string _lastGhostFile: ""
+    property string _ghostTitle: ""
+    property string _ghostIcon: "draft"
+    property bool _ghostIsDir: false
+    property int _ghostCount: 1
+    property string _ghostImageSource: ""
     property string pendingFocusPath: ""
     property var visibleEntries: []
     property bool keyboardNavigating: false
@@ -444,6 +453,28 @@ Item {
         }
     }
 
+    Process {
+        id: clipboardProc
+        property string payload: "{}"
+        property string modeLabel: "copy" // "copy" | "yank"
+        command: ["python3", root.helperScript, "clipboard", payload]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const res = JSON.parse(text);
+                    if (clipboardProc.modeLabel === "yank" && res.ok) {
+                        const kindNote = res.kind === "image" ? "image -> clipboard" : "clipboard";
+                        root.showStatus(`Yanked ${res.count} item(s) (+ ${kindNote})`);
+                    } else {
+                        root.showStatus(res.message || (res.ok ? "Copied to clipboard" : "Clipboard copy failed"), !res.ok);
+                    }
+                } catch (e) {
+                    root.showStatus("Clipboard copy failed", true);
+                }
+            }
+        }
+    }
+
     // Helper Functions
     function showStatus(msg, isError) {
         statusMessage = msg;
@@ -826,7 +857,97 @@ Item {
         const joined = paths.join("\n");
         Quickshell.clipboardText = joined;
         Quickshell.execDetached(["wl-copy", joined]);
-        showStatus(`Copied ${paths.length === 1 ? FileUtils.fileNameForPath(paths[0]) : paths.length + " paths"} to clipboard`);
+        showStatus(`Copied path: ${paths.length === 1 ? FileUtils.fileNameForPath(paths[0]) : paths.length + " paths"}`);
+    }
+
+    function copyPathsToSystemClipboard(paths, modeLabel) {
+        const list = Array.isArray(paths) && paths.length > 0 ? paths : targetPaths();
+        if (list.length === 0) return;
+        clipboardProc.modeLabel = modeLabel || "copy";
+        clipboardProc.payload = JSON.stringify({ paths: list });
+        clipboardProc.running = false;
+        clipboardProc.running = true;
+    }
+
+    function copySelectionToSystemClipboard() {
+        const paths = targetPaths();
+        if (paths.length === 0) return;
+        copyPathsToSystemClipboard(paths, "copy");
+    }
+
+    function pathToFileUri(filePath) {
+        const normalized = String(filePath || "").replace(/\\/g, "/");
+        const encoded = normalized.split("/").map((seg, idx) => (idx === 0 && seg === "") ? "" : encodeURIComponent(seg)).join("/");
+        return "file://" + encoded;
+    }
+
+    function isDragPreviewImagePath(p) {
+        return /\.(png|jpe?g|webp|gif|bmp|ico|svg|avif)$/i.test(String(p || ""));
+    }
+
+    function resolveDragPaths(entry, entrySelected) {
+        if (entrySelected && selectedPaths.length > 0) {
+            return selectedPaths.slice();
+        }
+        if (entry && entry.path) {
+            return [entry.path];
+        }
+        return [];
+    }
+
+    function prepareDragGhost(paths, primaryEntry) {
+        const list = Array.isArray(paths) ? paths.filter(Boolean) : [];
+        if (list.length === 0) return;
+        const firstPath = list[0];
+        const firstName = primaryEntry?.name || FileUtils.fileNameForPath(firstPath) || firstPath;
+        _ghostCount = list.length;
+        _ghostTitle = list.length > 1 ? `${firstName} (+${list.length - 1} more)` : firstName;
+        _ghostIsDir = Boolean(primaryEntry?.isDir && list.length === 1);
+        _ghostIcon = list.length > 1 ? "file_copy" : (primaryEntry?.icon || (isDragPreviewImagePath(firstPath) ? "image" : "draft"));
+
+        let thumb = "";
+        if (list.length === 1 && isDragPreviewImagePath(firstPath)) {
+            thumb = pathToFileUri(firstPath);
+        } else if (list.length === 1 && inspectedItem && inspectedItem.path === firstPath && inspectedItem.previewImage) {
+            thumb = pathToFileUri(inspectedItem.previewImage);
+        }
+        _ghostImageSource = thumb;
+
+        _dragGen += 1;
+        const gen = _dragGen;
+        dragProxy.Drag.imageSource = "";
+        dragGhostCard.grabToImage(res => {
+            if (gen !== root._dragGen) return;
+            const outPath = "/tmp/qs-fe-drag-" + gen + ".png";
+            if (res.saveToFile(outPath)) {
+                if (root._lastGhostFile && root._lastGhostFile !== outPath) {
+                    Quickshell.execDetached(["rm", "-f", root._lastGhostFile]);
+                }
+                root._lastGhostFile = outPath;
+                dragProxy.Drag.imageSource = Qt.resolvedUrl("file://" + outPath);
+            }
+        }, Qt.size(296, 64));
+    }
+
+    function beginExternalDrag(paths, primaryEntry) {
+        const valid = (Array.isArray(paths) ? paths : []).filter(Boolean);
+        if (valid.length === 0) return;
+
+        if (_ghostTitle === "" || _ghostCount !== valid.length) {
+            prepareDragGhost(valid, primaryEntry);
+        }
+
+        const uriPayload = valid.map(p => pathToFileUri(p)).join("\r\n") + "\r\n";
+        externalDragPaths = valid;
+        externalDragActive = true;
+
+        dragProxy.Drag.mimeData = {
+            "text/uri-list": uriPayload,
+            "text/plain": valid.join("\n")
+        };
+        dragProxy.Drag.supportedActions = Qt.CopyAction;
+        dragProxy.Drag.hotSpot = Qt.point(28, 32);
+        dragProxy.Drag.startDrag(Qt.CopyAction);
     }
 
     function yankSelection(isCut) {
@@ -837,7 +958,11 @@ Item {
         selectedPaths = [];
         visualAnchor = -1;
         mode = "NORMAL";
-        showStatus(`${isCut ? "Cut" : "Yanked"} ${paths.length} item(s)`);
+        if (isCut) {
+            showStatus(`Cut ${paths.length} item(s)`);
+        } else {
+            copyPathsToSystemClipboard(paths, "yank");
+        }
     }
 
     function pasteClipboard() {
@@ -1443,6 +1568,11 @@ Item {
                 event.accepted = true;
                 return;
             }
+            if (ctrl && key === Qt.Key_C) {
+                copySelectionToSystemClipboard();
+                event.accepted = true;
+                return;
+            }
             if (key === Qt.Key_Down || (!ctrl && text === "j")) {
                 expandedPreview.scrollStep(3);
             } else if (key === Qt.Key_Up || (!ctrl && text === "k")) {
@@ -1570,6 +1700,7 @@ Item {
         }
 
         if (ctrl) {
+            if (key === Qt.Key_C) { copySelectionToSystemClipboard(); event.accepted = true; return; }
             if (key === Qt.Key_D) { setCurrentIndex(currentIndex + 10); event.accepted = true; return; }
             if (key === Qt.Key_U) { setCurrentIndex(currentIndex - 10); event.accepted = true; return; }
             if (key === Qt.Key_H) { goParent(); event.accepted = true; return; }
@@ -1739,6 +1870,101 @@ Item {
         }
     }
 
+    // Native Wayland external drag-and-drop source + offscreen HUD drag ghost snapshot
+    Item {
+        id: dragProxy
+        width: 1
+        height: 1
+        visible: false
+        Drag.dragType: Drag.Automatic
+        Drag.supportedActions: Qt.CopyAction
+        Drag.hotSpot: Qt.point(28, 32)
+        Drag.onDragFinished: dropAction => {
+            root.externalDragActive = false;
+            root.externalDragPaths = [];
+            Qt.callLater(() => root.forceActiveFocus());
+        }
+    }
+
+    Item {
+        id: dragGhostClipHost
+        width: 0
+        height: 0
+        clip: true
+
+        Rectangle {
+            id: dragGhostCard
+            width: 296
+            height: 64
+            radius: 10
+            color: Appearance.glass.popoverBg
+            border.width: 1.5
+            border.color: explorerTheme.accentSecondary
+
+            RowLayout {
+                anchors {
+                    fill: parent
+                    leftMargin: 10
+                    rightMargin: 10
+                }
+                spacing: 10
+
+                Rectangle {
+                    Layout.preferredWidth: 42
+                    Layout.preferredHeight: 42
+                    radius: 8
+                    clip: true
+                    color: explorerTheme.inputBg
+                    border.width: 1
+                    border.color: explorerTheme.activeRowBorder
+
+                    Image {
+                        anchors.fill: parent
+                        visible: root._ghostImageSource !== ""
+                        asynchronous: false
+                        cache: false
+                        sourceSize.width: 96
+                        sourceSize.height: 96
+                        fillMode: Image.PreserveAspectCrop
+                        source: root._ghostImageSource
+                    }
+
+                    MaterialSymbol {
+                        anchors.centerIn: parent
+                        visible: root._ghostImageSource === ""
+                        text: root._ghostIcon
+                        iconSize: 24
+                        fill: root._ghostIsDir ? 1 : 0
+                        color: root._ghostIsDir ? explorerTheme.folderIconColor : explorerTheme.accentSecondary
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 2
+
+                    StyledText {
+                        Layout.fillWidth: true
+                        text: root._ghostCount > 1 ? `DRAG PAYLOAD // ${root._ghostCount} ITEMS` : "DRAG PAYLOAD // FILE"
+                        font.family: Appearance.font.family.monospace
+                        font.pixelSize: 10
+                        font.weight: Font.Bold
+                        color: explorerTheme.accentSecondary
+                    }
+
+                    StyledText {
+                        Layout.fillWidth: true
+                        text: root._ghostTitle
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                        color: explorerTheme.textPrimary
+                        elide: Text.ElideMiddle
+                    }
+                }
+            }
+        }
+    }
+
     // Reusable Vapor Plasma Dissolve + Dual Shockwave Wrapper
     VaporTransitionContainer {
         id: vaporFx
@@ -1749,15 +1975,24 @@ Item {
         glowCoreColor: explorerTheme.borderCyan
         glowEdgeColor: explorerTheme.borderViolet
         onDismissStarted: root.dismissStarted()
-        onClosed: root.closed()
+        onClosed: {
+            if (root._lastGhostFile) {
+                Quickshell.execDetached(["rm", "-f", root._lastGhostFile]);
+                root._lastGhostFile = "";
+            }
+            root.closed();
+        }
 
-        // Floating Chamfered Frame (fills the floating PanelWindow directly)
+        // Floating Chamfered Frame (dims cleanly during external drag so targets behind remain visible)
         ChamferedFrame {
             id: explorerFrame
             theme: explorerTheme
             expandedGlass: root.previewExpanded || root.showHelp
             anchors.fill: parent
-            scale: 0.94 + 0.06 * vaporFx.settleProgress
+            opacity: root.externalDragActive ? 0.30 : 1.0
+            scale: (0.94 + 0.06 * vaporFx.settleProgress) * (root.externalDragActive ? 0.985 : 1.0)
+            Behavior on opacity { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+            Behavior on scale { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
 
         WheelHandler {
             acceptedModifiers: Qt.ControlModifier
@@ -2564,6 +2799,7 @@ Item {
                                 readonly property bool isSelected: root.isEntrySelected(modelData.path)
                                 readonly property bool isCut: root.isEntryCut(modelData.path)
                                 readonly property bool isYanked: root.isEntryYanked(modelData.path)
+                                readonly property bool isDraggingRow: root.externalDragActive && root.externalDragPaths.indexOf(modelData.path) >= 0
 
                                 width: ListView.view.width
                                 height: (modelData.dividerBefore ? 50 : 42)
@@ -2589,16 +2825,22 @@ Item {
                                         left: parent.left
                                         right: parent.right
                                         bottom: parent.bottom
-                                        leftMargin: 2
-                                        rightMargin: fileListView.contentHeight > fileListView.height ? 10 : 2
+                                        leftMargin: rowWrap.isDraggingRow ? 8 : 2
+                                        rightMargin: (fileListView.contentHeight > fileListView.height ? 10 : 2) + (rowWrap.isDraggingRow ? 6 : 0)
                                     }
                                     height: 42
                                     radius: 8
-                                    opacity: rowWrap.isCut ? 0.52 : 1.0
-                                    border.width: rowWrap.isCursor ? 1 : (rowWrap.isSelected ? 1 : 0)
-                                    border.color: rowWrap.isCursor
-                                        ? explorerTheme.activeRowBorder
-                                        : (rowWrap.isSelected ? explorerTheme.visualRowBorder : "transparent")
+                                    scale: rowWrap.isDraggingRow ? 1.015 : 1.0
+                                    opacity: rowWrap.isDraggingRow ? 0.95 : (rowWrap.isCut ? 0.52 : 1.0)
+                                    border.width: rowWrap.isDraggingRow ? 1.5 : ((rowWrap.isCursor || rowWrap.isSelected) ? 1 : 0)
+                                    border.color: rowWrap.isDraggingRow
+                                        ? explorerTheme.accentSecondary
+                                        : (rowWrap.isCursor
+                                            ? explorerTheme.activeRowBorder
+                                            : (rowWrap.isSelected ? explorerTheme.visualRowBorder : "transparent"))
+                                    Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
+                                    Behavior on opacity { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+                                    Behavior on anchors.leftMargin { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
                                     gradient: Gradient {
                                         orientation: Gradient.Horizontal
@@ -2707,7 +2949,22 @@ Item {
                                         id: rowMouse
                                         anchors.fill: parent
                                         hoverEnabled: true
-                                        cursorShape: root.keyboardNavigating ? Qt.ArrowCursor : Qt.PointingHandCursor
+                                        acceptedButtons: Qt.LeftButton
+                                        preventStealing: true
+                                        cursorShape: root.externalDragActive
+                                            ? Qt.DragCopyCursor
+                                            : (root.keyboardNavigating ? Qt.ArrowCursor : Qt.PointingHandCursor)
+                                        property real pressX: 0
+                                        property real pressY: 0
+                                        property bool dragTriggered: false
+                                        onPressed: mouse => {
+                                            if (mouse.button !== Qt.LeftButton) return;
+                                            pressX = mouse.x;
+                                            pressY = mouse.y;
+                                            dragTriggered = false;
+                                            const dragPaths = root.resolveDragPaths(rowWrap.modelData, rowWrap.isSelected);
+                                            root.prepareDragGhost(dragPaths, rowWrap.modelData);
+                                        }
                                         onPositionChanged: mouse => {
                                             const pt = rowMouse.mapToItem(root, mouse.x, mouse.y);
                                             if (Math.abs(pt.x - root.lastMouseRootX) > 1.5 || Math.abs(pt.y - root.lastMouseRootY) > 1.5) {
@@ -2715,13 +2972,24 @@ Item {
                                                 root.lastMouseRootY = pt.y;
                                                 root.keyboardNavigating = false;
                                             }
+                                            if ((mouse.buttons & Qt.LeftButton) && !dragTriggered) {
+                                                if (Math.hypot(mouse.x - pressX, mouse.y - pressY) >= 8) {
+                                                    dragTriggered = true;
+                                                    const dragPaths = root.resolveDragPaths(rowWrap.modelData, rowWrap.isSelected);
+                                                    root.beginExternalDrag(dragPaths, rowWrap.modelData);
+                                                }
+                                            }
                                         }
+                                        onReleased: dragTriggered = false
+                                        onCanceled: dragTriggered = false
                                         onClicked: {
+                                            if (dragTriggered) return;
                                             root.keyboardNavigating = false;
                                             root.setCurrentIndex(rowWrap.index, true);
                                             root.forceActiveFocus();
                                         }
                                         onDoubleClicked: {
+                                            dragTriggered = false;
                                             root.keyboardNavigating = false;
                                             root.setCurrentIndex(rowWrap.index, true);
                                             root.openEntry(rowWrap.modelData, false);
@@ -2769,7 +3037,10 @@ Item {
                     imageZoom: root.previewImageZoom
                     imageFit: root.previewImageFit
                     onOpenPrimary: root.openEntry(root.currentEntry, false)
+                    onCopyItem: root.copySelectionToSystemClipboard()
                     onCopyPath: root.copyCurrentPath()
+                    onPrepareDrag: paths => root.prepareDragGhost(paths, root.currentEntry)
+                    onDragItem: paths => root.beginExternalDrag(paths, root.currentEntry)
                     onOpenExternal: root.openEntry(root.currentEntry, true)
                     onSetWallpaper: root.applyWallpaperForEntry(root.currentEntry)
                     onTrashCurrent: root.startConfirm("trash")
@@ -2997,7 +3268,8 @@ Item {
                             { key: "h/l", label: "Nav" },
                             { key: "j/k", label: "Move" },
                             { key: "v", label: "Select" },
-                            { key: "yy/dd", label: "Copy/Cut" },
+                            { key: "Ctrl+c", label: "Copy" },
+                            { key: "yy/dd", label: "Yank/Cut" },
                             { key: "p", label: "Paste" },
                             { key: "R", label: "Rename" },
                             { key: ":", label: "Cmd" },
@@ -3093,6 +3365,7 @@ Item {
             }
             onOpenInNvim: root.openInNvim(root.currentEntry)
             onOpenExternal: root.openEntry(root.currentEntry, true)
+            onCopyItem: root.copySelectionToSystemClipboard()
             onCopyPath: root.copyCurrentPath()
             onZoomInRequested: root.adjustPreviewZoom(0.15, false)
             onZoomOutRequested: root.adjustPreviewZoom(-0.15, false)

@@ -49,10 +49,6 @@ hl.bind(
 	mainMod .. " + SHIFT + W",
 	hl.dsp.exec_cmd("killall quickshell || env __NV_PRIME_RENDER_OFFLOAD=0 DRI_PRIME=0 quickshell")
 )
-hl.bind(
-	mainMod .. " + SHIFT + C",
-	hl.dsp.exec_cmd([[rofi -show calc -modi calc -no-show-match -no-sort -calc-command "echo -n '{result}' | wl-copy"]])
-)
 
 -- Navigation: Move focus with mainMod + HJKL
 hl.bind(mainMod .. " + H", hl.dsp.focus({ direction = "l" }))

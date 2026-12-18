@@ -19,7 +19,10 @@ Rectangle {
     readonly property int sideCodePixelSize: Math.max(10, Math.min(28, Math.round(13 * root.textZoom)))
 
     signal openPrimary()
+    signal copyItem()
     signal copyPath()
+    signal prepareDrag(var paths)
+    signal dragItem(var paths)
     signal openExternal()
     signal setWallpaper()
     signal trashCurrent()
@@ -100,9 +103,36 @@ Rectangle {
                 source: root.previewImageSource
 
                 MouseArea {
+                    id: previewImgMouse
                     anchors.fill: parent
+                    hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton
+                    preventStealing: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.expandRequested()
+                    property real pressX: 0
+                    property real pressY: 0
+                    property bool dragTriggered: false
+                    onPressed: mouse => {
+                        pressX = mouse.x;
+                        pressY = mouse.y;
+                        dragTriggered = false;
+                        if (mouse.button === Qt.LeftButton && root.inspected?.path) {
+                            root.prepareDrag([root.inspected.path]);
+                        }
+                    }
+                    onPositionChanged: mouse => {
+                        if ((mouse.buttons & Qt.LeftButton) && !dragTriggered && root.inspected?.path) {
+                            if (Math.hypot(mouse.x - pressX, mouse.y - pressY) >= 8) {
+                                dragTriggered = true;
+                                root.dragItem([root.inspected.path]);
+                            }
+                        }
+                    }
+                    onReleased: dragTriggered = false
+                    onCanceled: dragTriggered = false
+                    onClicked: {
+                        if (!dragTriggered) root.expandRequested();
+                    }
                 }
             }
 
@@ -606,7 +636,8 @@ Rectangle {
             readonly property var actionList: {
                 const list = [
                     { icon: root.category === "text" ? "edit_note" : "visibility", tip: root.category === "text" ? "Open in nvim (e)" : "Open (Enter)", action: "primary", danger: false },
-                    { icon: "content_copy", tip: "Copy path (Y)", action: "copy", danger: false },
+                    { icon: "content_copy", tip: root.category === "image" ? "Copy image (Ctrl+C)" : "Copy item (Ctrl+C)", action: "copyItem", danger: false },
+                    { icon: "link", tip: "Copy path (Y)", action: "copyPath", danger: false },
                     { icon: "open_in_new", tip: "Open externally (o)", action: "external", danger: false }
                 ];
                 if (root.category === "image") {
@@ -657,7 +688,8 @@ Rectangle {
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             if (actionBtn.modelData.action === "primary") root.openPrimary();
-                            else if (actionBtn.modelData.action === "copy") root.copyPath();
+                            else if (actionBtn.modelData.action === "copyItem") root.copyItem();
+                            else if (actionBtn.modelData.action === "copyPath") root.copyPath();
                             else if (actionBtn.modelData.action === "external") root.openExternal();
                             else if (actionBtn.modelData.action === "wallpaper") root.setWallpaper();
                             else if (actionBtn.modelData.action === "trash") root.trashCurrent();

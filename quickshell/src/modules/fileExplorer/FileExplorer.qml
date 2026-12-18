@@ -13,6 +13,7 @@ Scope {
 
     property bool _explorerActive: GlobalStates.fileExplorerOpen
     property bool _dismissingState: false
+    property bool _externalDragActive: false
 
     Loader {
         id: fileExplorerLoader
@@ -26,7 +27,7 @@ Scope {
             exclusiveZone: 0
             WlrLayershell.namespace: "quickshell:fileExplorer"
             WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: root._dismissingState ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
+            WlrLayershell.keyboardFocus: (root._dismissingState || root._externalDragActive) ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
             color: "transparent"
 
             // Centered floating window (larger default + persistent Ctrl+=/- resizing)
@@ -41,7 +42,7 @@ Scope {
             }
 
             function syncFocusGrab() {
-                if (root._dismissingState) {
+                if (root._dismissingState || root._externalDragActive) {
                     GlobalFocusGrab.removeDismissable(panelWindow);
                 } else {
                     GlobalFocusGrab.addDismissable(panelWindow);
@@ -60,6 +61,9 @@ Scope {
                 function on_DismissingStateChanged() {
                     panelWindow.syncFocusGrab();
                 }
+                function on_ExternalDragActiveChanged() {
+                    panelWindow.syncFocusGrab();
+                }
             }
 
             Connections {
@@ -74,8 +78,13 @@ Scope {
             FileExplorerContent {
                 id: content
                 anchors.fill: parent
-                onDismissStarted: root._dismissingState = true
+                onExternalDragActiveChanged: root._externalDragActive = content.externalDragActive
+                onDismissStarted: {
+                    root._externalDragActive = false;
+                    root._dismissingState = true;
+                }
                 onClosed: {
+                    root._externalDragActive = false;
                     root._dismissingState = false;
                     root._explorerActive = false;
                     if (GlobalStates.fileExplorerOpen) {

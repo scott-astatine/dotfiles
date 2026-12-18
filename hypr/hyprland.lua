@@ -77,8 +77,8 @@ hl.env("XMODIFIERS", "@im=fcitx")
 hl.env("QT_IM_MODULE", "fcitx")
 hl.env("GTK_IM_MODULE", "fcitx")
 hl.env("HYPRCURSOR_SIZE", "48")
-hl.env("HYPRCURSOR_THEME", "Moga-Neon-Red")
-hl.env("XCURSOR_THEME", "Moga-Neon-Red")
+hl.env("HYPRCURSOR_THEME", "Cockpit-HUD")
+hl.env("XCURSOR_THEME", "Cockpit-HUD")
 hl.env("XCURSOR_SIZE", "48")
 hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")
 hl.env("QUICKSHELL_VIRTUAL_ENV", os.getenv("HOME") .. "/.local/share/quickshell-venv")
@@ -295,12 +295,6 @@ hl.window_rule({
 	},
 	no_focus = true,
 })
-
--- Anyrun Blur
-hl.layer_rule({ name = "anyrun-blur", match = { namespace = "^anyrun$" }, blur = true, ignore_alpha = 0.5, xray = true })
-
--- Rofi Blur
-hl.layer_rule({ name = "rofi-blur", match = { namespace = "^rofi$" }, blur = true, ignore_alpha = 0.5 })
 
 -- Quickshell Blur & Transparency
 hl.layer_rule({

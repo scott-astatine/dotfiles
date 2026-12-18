@@ -354,6 +354,29 @@ Singleton {
         }
     }
 
+    function regenerateCursor(): void {
+        const script = `${FileUtils.trimFileProtocol(Directories.scriptPath)}/cursor/generate_cursor.py`;
+        Quickshell.execDetached(["python3", script, "--force"]);
+    }
+
+    function applyCursorSize(sizePx: int): void {
+        const sz = Math.max(16, Math.min(96, Math.round(sizePx)));
+        Quickshell.execDetached(["hyprctl", "setcursor", "Cockpit-HUD", `${sz}`]);
+    }
+
+    Connections {
+        target: Config.options.appearance.cursor
+        function onSizeChanged() {
+            if (!Config.ready) return;
+            root.applyCursorSize(Config.options.appearance.cursor.size);
+        }
+        function onThemeSyncChanged() {
+            if (!Config.ready) return;
+            if (Config.options.appearance.cursor.themeSync)
+                root.regenerateCursor();
+        }
+    }
+
     Connections {
         target: Config.options.appearance.palette
         function onTypeChanged() {

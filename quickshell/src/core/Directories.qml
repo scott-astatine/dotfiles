@@ -50,10 +50,7 @@ Singleton {
     property string wallpaperFetchScriptPath: FileUtils.trimFileProtocol(`${Directories.shellConfig}/src/scripts/wallpaper/fetch_wallpaper.py`)
     property string wallpaperSetScriptPath: FileUtils.trimFileProtocol(`${Directories.shellConfig}/src/scripts/wallpaper/setwallpaper.sh`)
     property string wallpaperExtractColorsScriptPath: FileUtils.trimFileProtocol(`${Directories.shellConfig}/src/scripts/wallpaper/extract_colors.py`)
-    property string defaultAiPrompts: Quickshell.shellPath("defaults/ai/prompts")
-    property string userAiPrompts: FileUtils.trimFileProtocol(`${Directories.shellConfig}/ai/prompts`)
     property string userActions: FileUtils.trimFileProtocol(`${Directories.shellConfig}/actions`)
-    property string aiChats: FileUtils.trimFileProtocol(`${Directories.state}/user/ai/chats`)
     property string aiTranslationScriptPath: FileUtils.trimFileProtocol(`${Directories.scriptPath}/ai/gemini-translate.sh`)
     property string recordScriptPath: FileUtils.trimFileProtocol(`${Directories.scriptPath}/videos/record.sh`)
     property string userAvatarPathAccountsService: FileUtils.trimFileProtocol(`/var/lib/AccountsService/icons/${SystemInfo.username}`)
@@ -66,7 +63,6 @@ Singleton {
         Quickshell.execDetached(["bash", "-c", 'rm -rf -- "$1" && mkdir -p -- "$1"', "reset-directory", coverArt]);
         Quickshell.execDetached(["bash", "-c", 'rm -rf -- "$1" && mkdir -p -- "$1"', "reset-directory", latexOutput]);
         Quickshell.execDetached(["bash", "-c", 'rm -rf -- "$1" && mkdir -p -- "$1"', "reset-directory", cliphistDecode]);
-        Quickshell.execDetached(["mkdir", "-p", `${aiChats}`]);
         Quickshell.execDetached(["mkdir", "-p", `${userActions}`]);
         Quickshell.execDetached(["bash", "-c", 'rm -rf -- "$1" && mkdir -p -- "$1"', "reset-directory", tempImages]);
         Quickshell.execDetached(["mkdir", "-p", screenshotTemp]);

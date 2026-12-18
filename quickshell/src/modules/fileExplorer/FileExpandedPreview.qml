@@ -22,6 +22,7 @@ Rectangle {
     signal nextItem()
     signal openInNvim()
     signal openExternal()
+    signal copyItem()
     signal copyPath()
     signal zoomInRequested()
     signal zoomOutRequested()
@@ -379,6 +380,33 @@ Rectangle {
                     }
                 }
 
+                // Copy file / image to system clipboard
+                Rectangle {
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
+                    radius: 7
+                    color: copyItemBtnMouse.containsMouse ? root.theme.hoverRowBg : "transparent"
+
+                    MaterialSymbol {
+                        anchors.centerIn: parent
+                        text: "content_copy"
+                        iconSize: 18
+                        color: root.theme.textPrimary
+                    }
+                    CyberToolTip {
+                        theme: root.theme
+                        shown: copyItemBtnMouse.containsMouse
+                        text: root.category === "image" ? "Copy image (Ctrl+C)" : "Copy file (Ctrl+C)"
+                    }
+                    MouseArea {
+                        id: copyItemBtnMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.copyItem()
+                    }
+                }
+
                 // Copy path
                 Rectangle {
                     Layout.preferredWidth: 32
@@ -388,7 +416,7 @@ Rectangle {
 
                     MaterialSymbol {
                         anchors.centerIn: parent
-                        text: "content_copy"
+                        text: "link"
                         iconSize: 18
                         color: root.theme.textPrimary
                     }

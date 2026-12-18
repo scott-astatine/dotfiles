@@ -35,7 +35,9 @@ Item {
             icon: "content_cut",
             items: [
                 { keys: ["v", "Space"], desc: "Visual range / Toggle selection" },
-                { keys: ["yy", "dd", "p"], desc: "Yank / Cut / Paste items" },
+                { keys: ["Ctrl+c", "yy"], desc: "Copy image/file(s) to clipboard (yy also yanks)" },
+                { keys: ["dd", "p"], desc: "Cut / Paste items internally" },
+                { keys: ["Drag"], desc: "Drag file(s)/folder(s) into external apps" },
                 { keys: ["R"], desc: "Rename current item" },
                 { keys: ["D", "x"], desc: "Move selection to Trash" },
                 { keys: ["X"], desc: "Permanently delete selection" },

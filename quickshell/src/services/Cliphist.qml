@@ -32,28 +32,8 @@ Singleton {
     property string _decodingPath: ""
     property string _pendingTextDecodeId: ""
 
-    readonly property bool workSafetyActive: {
-        const enabled = Config.options?.workSafety?.enable?.clipboard ?? false;
-        const netName = (Network.networkName ?? "").toLowerCase();
-        const keywords = Config.options?.workSafety?.triggerCondition?.networkNameKeywords ?? [];
-        return enabled && StringUtils.stringListContainsSubstring(netName, keywords);
-    }
-
-    function containsUnsafeLink(entry) {
-        if (!entry) return false;
-        const unsafeKeywords = Config.options?.workSafety?.triggerCondition?.linkKeywords ?? [];
-        return StringUtils.stringListContainsSubstring(String(entry).toLowerCase(), unsafeKeywords);
-    }
-
     function shouldBlurEntry(entriesList, index) {
-        if (!root.workSafetyActive || index < 0 || index >= entriesList.length)
-            return false;
-        const entry = entriesList[index];
-        if (!entryIsImage(entry))
-            return false;
-        const prevUnsafe = index > 0 && containsUnsafeLink(entriesList[index - 1]);
-        const nextUnsafe = index + 1 < entriesList.length && containsUnsafeLink(entriesList[index + 1]);
-        return prevUnsafe || nextUnsafe;
+        return false;
     }
 
     readonly property var preparedEntries: entries.map(a => ({

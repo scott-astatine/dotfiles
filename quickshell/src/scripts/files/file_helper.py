@@ -6,6 +6,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import html
+import io
 import json
 import mimetypes
 import os
@@ -1312,6 +1313,109 @@ def cmd_ops(payload_json: str) -> dict[str, Any]:
         return {"ok": False, "message": str(exc)}
 
 
+def _image_to_png_bytes(path: Path) -> tuple[bytes, str]:
+    """Return (bytes, mime_type) for an image file, normalizing raster/SVG to PNG for wide app compatibility."""
+    ext = path.suffix.lower()
+    if ext == ".png":
+        return path.read_bytes(), "image/png"
+
+    if ext == ".svg":
+        for tool_cmd in (
+            ["rsvg-convert", "-f", "png", str(path)],
+            ["magick", str(path), "png:-"],
+        ):
+            if shutil.which(tool_cmd[0]):
+                res = subprocess.run(tool_cmd, capture_output=True, timeout=8)
+                if res.returncode == 0 and res.stdout:
+                    return res.stdout, "image/png"
+        return path.read_bytes(), "image/svg+xml"
+
+    try:
+        from PIL import Image
+
+        with Image.open(path) as img:
+            buf = io.BytesIO()
+            if img.mode not in ("RGB", "RGBA"):
+                img = img.convert("RGBA" if "A" in img.getbands() else "RGB")
+            img.save(buf, format="PNG")
+            data = buf.getvalue()
+            if data:
+                return data, "image/png"
+    except Exception:
+        pass
+
+    if shutil.which("magick"):
+        res = subprocess.run(["magick", str(path) + "[0]", "png:-"], capture_output=True, timeout=8)
+        if res.returncode == 0 and res.stdout:
+            return res.stdout, "image/png"
+
+    mime, _ = mimetypes.guess_type(str(path))
+    return path.read_bytes(), (mime or "application/octet-stream")
+
+
+def _wl_copy_bytes(data: bytes, mime_type: str) -> bool:
+    if not shutil.which("wl-copy"):
+        return False
+    proc = subprocess.Popen(
+        ["wl-copy", "--type", mime_type],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    proc.communicate(input=data, timeout=4)
+    return proc.returncode == 0
+
+
+def cmd_copy_clipboard(payload_json: str) -> dict[str, Any]:
+    try:
+        req = json.loads(payload_json)
+        raw_paths = req.get("paths", [])
+    except Exception as exc:
+        return {"ok": False, "message": str(exc)}
+
+    valid_paths: list[Path] = []
+    for raw in raw_paths:
+        p = Path(str(raw))
+        if p.exists():
+            valid_paths.append(p)
+
+    if not valid_paths:
+        return {"ok": False, "message": "Nothing to copy"}
+
+    if len(valid_paths) == 1 and valid_paths[0].is_file():
+        target = valid_paths[0]
+        ext = target.suffix.lower()
+        guessed_mime, _ = mimetypes.guess_type(str(target))
+        is_image = ext in IMAGE_EXTENSIONS or ext in {".tif", ".tiff", ".jxl", ".heic"} or bool(
+            guessed_mime and guessed_mime.startswith("image/")
+        )
+        if is_image:
+            try:
+                data, mime_type = _image_to_png_bytes(target)
+                if _wl_copy_bytes(data, mime_type):
+                    return {
+                        "ok": True,
+                        "kind": "image",
+                        "count": 1,
+                        "message": f"Copied image {target.name} to clipboard",
+                    }
+            except Exception as exc:
+                return {"ok": False, "message": f"Image copy failed: {exc}"}
+
+    uri_lines = [Path(os.path.abspath(str(p))).as_uri() for p in valid_paths]
+    uri_payload = ("\r\n".join(uri_lines) + "\r\n").encode("utf-8")
+    if _wl_copy_bytes(uri_payload, "text/uri-list"):
+        label = valid_paths[0].name if len(valid_paths) == 1 else f"{len(valid_paths)} items"
+        return {
+            "ok": True,
+            "kind": "uri",
+            "count": len(valid_paths),
+            "message": f"Copied {label} to clipboard",
+        }
+    return {"ok": False, "message": "wl-copy unavailable or failed"}
+
+
 def main() -> int:
     if len(sys.argv) < 2:
         print(json.dumps({"error": "missing command"}))
@@ -1344,6 +1448,9 @@ def main() -> int:
         return 0
     if cmd == "op" and len(sys.argv) >= 3:
         print(json.dumps(cmd_ops(sys.argv[2])))
+        return 0
+    if cmd == "clipboard" and len(sys.argv) >= 3:
+        print(json.dumps(cmd_copy_clipboard(sys.argv[2])))
         return 0
     print(json.dumps({"error": "invalid arguments"}))
     return 1

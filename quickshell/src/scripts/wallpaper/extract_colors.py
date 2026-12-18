@@ -1365,23 +1365,6 @@ def write_external_integrations(state: dict[str, Any], apply_terminal: bool = Tr
     )
     atomic_write_text(nvim_colors_path, nvim_lua)
 
-    # 6. Rofi colors.rasi
-    rofi_path = Path.home() / ".config/rofi/colors.rasi"
-    rofi_rasi = (
-        f"/* Generated from {wall} */\n\n"
-        "* {\n"
-        f"    bg-base:             #{bare(found['background'])}b8;\n"
-        f"    bg-solid:            #{bare(found['background'])}ff;\n"
-        f"    bg-alt:              #{bare(found['elevatedSurface'])}cc;\n"
-        f"    fg-primary:          #{bare(typo['textPrimary'])}ff;\n"
-        f"    fg-muted:            #{bare(typo['textMuted'])}ff;\n"
-        f"    accent:              #{bare(acc['primary'])}ff;\n"
-        f"    accent-transparent:  #{bare(acc['primary'])}33;\n"
-        f"    urgent:              #{bare(status['destructive'])}ff;\n"
-        "}\n"
-    )
-    atomic_write_text(rofi_path, rofi_rasi)
-
     if apply_terminal:
         apply_script = Path(__file__).resolve().parent / "apply_colors.sh"
         if apply_script.is_file():
@@ -1391,6 +1374,15 @@ def write_external_integrations(state: dict[str, Any], apply_terminal: bool = Tr
                 stderr=subprocess.DEVNULL,
                 start_new_session=True,
             )
+
+    cursor_script = Path(__file__).resolve().parent.parent / "cursor" / "generate_cursor.py"
+    if cursor_script.is_file():
+        subprocess.Popen(
+            [sys.executable, str(cursor_script)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
 
 
 def build_fallback_state(wall_path_str: str, mode: str, scheme: str, error_msg: str, t0: float) -> dict[str, Any]:

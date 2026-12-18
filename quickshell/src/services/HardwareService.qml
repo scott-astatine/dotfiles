@@ -249,18 +249,47 @@ Singleton {
                         ? "signal_wifi_off"
                         : "signal_wifi_bad"
 
+    readonly property var _wifiListCmd: ["bash", "-c", "LC_ALL=C nmcli -t -f ACTIVE,SSID,BSSID,SIGNAL,SECURITY,CHAN,FREQ,RATE dev wifi list --rescan no 2>/dev/null || true"]
+    property real _liveLinkRxMbps: 0
+    property real _liveLinkTxMbps: 0
+    property int _liveLinkDbm: 0
+    property string _liveLinkStandard: ""
+    property string _liveLinkSsid: ""
+    property var _rawWifiListText: ""
+
+    function _pollWifiList() {
+        if (!root.wifiEnabled || wifiListProc.running) return
+        wifiListProc.exec(root._wifiListCmd)
+    }
+
+    function _refreshWifiStatus() {
+        if (!wifiRadioProc.running)
+            wifiRadioProc.exec(["bash", "-c", "LC_ALL=C nmcli radio wifi"])
+        if (!netStatusProc.running)
+            netStatusProc.exec(["bash", "-c", "LC_ALL=C nmcli -t -f TYPE,STATE dev"])
+        if (!savedConnProc.running)
+            savedConnProc.exec(["bash", "-c", "LC_ALL=C nmcli -t -f NAME connection show"])
+        if (root.wifiEnabled) {
+            root._pollWifiList()
+        }
+    }
+
+    function _refreshLiveLink() {
+        if (iwLinkProc.running) return
+        iwLinkProc.exec(["bash", "-c", "DEV=$(LC_ALL=C nmcli -t -f DEVICE,TYPE,STATE dev | awk -F: '$2==\"wifi\" && $3==\"connected\"{print $1; exit}'); [ -n \"$DEV\" ] && command -v iw >/dev/null 2>&1 && LC_ALL=C iw dev \"$DEV\" link 2>/dev/null || true"])
+    }
+
     function enableWifi(enabled = true) {
         const cmd = enabled ? "on" : "off"
         enableWifiProc.exec(["nmcli", "radio", "wifi", cmd])
-        rescanTimer.restart()
     }
     function toggleWifi() {
         enableWifi(!wifiEnabled)
     }
     function rescanWifi() {
+        if (!root.wifiEnabled || rescanProc.running) return
         wifiScanning = true
         rescanProc.exec(["bash", "-c", "LC_ALL=C nmcli dev wifi rescan 2>/dev/null || true"])
-        rescanTimer.restart()
     }
     function connectToWifiNetwork(accessPoint) {
         if (!accessPoint || !accessPoint.ssid || accessPoint.active) return
@@ -317,7 +346,12 @@ Singleton {
         wifiAutoconnectSetProc.exec(["bash", "-c", `LC_ALL=C nmcli connection modify '${ssidEscaped}' connection.autoconnect ${val}`])
     }
     function refreshActiveTelemetry() {
-        netIpProc.exec(["bash", "-c", "DEV=$(LC_ALL=C nmcli -t -f DEVICE,TYPE dev | awk -F: '$2==\"wifi\"{print $1; exit}'); [ -n \"$DEV\" ] && LC_ALL=C nmcli -t -f GENERAL.DEVICE,IP4.ADDRESS,IP4.GATEWAY dev show \"$DEV\" || true"])
+        if (!netIpProc.running) {
+            netIpProc.exec(["bash", "-c", "DEV=$(LC_ALL=C nmcli -t -f DEVICE,TYPE dev | awk -F: '$2==\"wifi\"{print $1; exit}'); [ -n \"$DEV\" ] && LC_ALL=C nmcli -t -f GENERAL.DEVICE,IP4.ADDRESS,IP4.GATEWAY dev show \"$DEV\" || true"])
+        }
+        if (root.wifiEnabled && root.wifiStatus === "connected") {
+            root._refreshLiveLink()
+        }
         if (root._inspectedWifiSsid) inspectWifiConnection(root._inspectedWifiSsid)
         else if (root.activeWifi?.ssid) inspectWifiConnection(root.activeWifi.ssid)
         if (root._inspectedBtMac) inspectBluetoothDevice(root._inspectedBtMac)
@@ -325,32 +359,32 @@ Singleton {
 
     Timer {
         id: telemetryTimer
-        interval: 2200
+        interval: 2500
         running: GlobalStates.wifiPopupOpen || GlobalStates.bluetoothPopupOpen
         repeat: true
         triggeredOnStart: true
         onTriggered: {
             root.refreshActiveTelemetry()
             if (GlobalStates.wifiPopupOpen && root.wifiEnabled) {
-                wifiListProc.exec(["bash", "-c", "LC_ALL=C nmcli -t -f ACTIVE,SSID,BSSID,SIGNAL,SECURITY,CHAN,FREQ,RATE dev wifi list"])
+                root._pollWifiList()
             }
         }
     }
 
     Timer {
         id: rescanTimer
-        interval: wifiScanning ? 2000 : 4000
+        interval: GlobalStates.wifiPopupOpen ? 3000 : 8000
         running: true
         repeat: true
-        triggeredOnStart: true
+        triggeredOnStart: false
         onTriggered: {
-            wifiRadioProc.exec(["bash", "-c", "LC_ALL=C nmcli radio wifi"])
-            netStatusProc.exec(["bash", "-c", "LC_ALL=C nmcli -t -f TYPE,STATE dev"])
-            savedConnProc.exec(["bash", "-c", "LC_ALL=C nmcli -t -f NAME connection show"])
-            if (root.wifiEnabled) {
-                wifiListProc.exec(["bash", "-c", "LC_ALL=C nmcli -t -f ACTIVE,SSID,BSSID,SIGNAL,SECURITY,CHAN,FREQ,RATE dev wifi list"])
-            }
+            root._refreshWifiStatus()
         }
+    }
+
+    Component.onCompleted: {
+        root._refreshWifiStatus()
+        root._refreshLiveLink()
     }
 
     Process {
@@ -403,8 +437,7 @@ Singleton {
 
     function _parseWifiListText(rawText) {
         const lines = rawText.trim().split("\n")
-        const parsedNetworks = []
-        const seenSsids = new Set()
+        const bySsid = new Map()
         const saved = root.savedSsids || []
         for (const line of lines) {
             if (!line.trim()) continue
@@ -418,9 +451,16 @@ Singleton {
                 const security = parts[4].replace(/__COLON__/g, ":").trim()
                 const channel = parts.length >= 6 ? (parseInt(parts[5].trim()) || 0) : 0
                 const frequency = parts.length >= 7 ? (parseInt(parts[6].replace(/[^0-9]/g, "")) || 2400) : 2400
-                const rateMbps = parts.length >= 8 ? (parseInt(parts[7].replace(/[^0-9]/g, "")) || 0) : 0
-                if (!ssid || seenSsids.has(ssid)) continue
-                seenSsids.add(ssid)
+                const nmRateMbps = parts.length >= 8 ? (parseInt(parts[7].replace(/[^0-9]/g, "")) || 0) : 0
+                if (!ssid) continue
+
+                const existing = bySsid.get(ssid)
+                if (existing) {
+                    if (existing.active) continue
+                    if (!active && (strength < existing.strength || (strength === existing.strength && frequency <= existing.frequency))) {
+                        continue
+                    }
+                }
 
                 const secUpper = security.toUpperCase()
                 const isSecure = security.length > 0 && security !== "--"
@@ -435,7 +475,13 @@ Singleton {
                     ? `${(frequency / 1000).toFixed(3)} GHz${channel > 0 ? " · Ch " + channel : ""}`
                     : (channel > 0 ? `Ch ${channel}` : "—")
 
-                parsedNetworks.push({
+                const useLiveLink = active && root._liveLinkSsid === ssid
+                const rateMbps = (useLiveLink && root._liveLinkRxMbps > 0) ? Math.round(root._liveLinkRxMbps) : nmRateMbps
+                const approxDbm = (useLiveLink && root._liveLinkDbm < 0)
+                    ? root._liveLinkDbm
+                    : Math.round(-100 + Math.max(0, Math.min(100, strength)) * 0.55)
+
+                bySsid.set(ssid, {
                     active: active,
                     ssid: ssid,
                     bssid: bssid,
@@ -449,12 +495,61 @@ Singleton {
                     bandLabel: bandLabel,
                     freqDisplay: freqDisplay,
                     rateDisplay: rateMbps > 0 ? `${rateMbps} Mbps` : "—",
-                    approxDbm: Math.round(-100 + Math.max(0, Math.min(100, strength)) * 0.55),
-                    securityBadge: securityBadge
+                    approxDbm: approxDbm,
+                    securityBadge: securityBadge,
+                    linkStandard: useLiveLink ? root._liveLinkStandard : ""
                 })
             }
         }
-        root.wifiNetworks = parsedNetworks
+        root.wifiNetworks = Array.from(bySsid.values())
+    }
+
+    Process {
+        id: iwLinkProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const raw = text.trim()
+                if (!raw || raw.startsWith("Not connected")) {
+                    root._liveLinkRxMbps = 0
+                    root._liveLinkTxMbps = 0
+                    root._liveLinkDbm = 0
+                    root._liveLinkStandard = ""
+                    root._liveLinkSsid = ""
+                    return
+                }
+                let ssid = ""
+                let rx = 0
+                let tx = 0
+                let dbm = 0
+                let std = ""
+                for (const line of raw.split("\n")) {
+                    const t = line.trim()
+                    if (t.startsWith("SSID:")) ssid = t.slice(5).trim()
+                    else if (t.startsWith("signal:")) {
+                        const m = t.match(/(-?\d+)\s*dBm/)
+                        if (m) dbm = parseInt(m[1])
+                    } else if (t.startsWith("rx bitrate:")) {
+                        const m = t.match(/rx bitrate:\s*([\d.]+)/)
+                        if (m) rx = parseFloat(m[1])
+                        if (t.includes("EHT-")) std = "Wi-Fi 7"
+                        else if (t.includes("HE-")) std = "Wi-Fi 6"
+                        else if (t.includes("VHT-")) std = "Wi-Fi 5"
+                        else if (t.includes("HT-")) std = "Wi-Fi 4"
+                    } else if (t.startsWith("tx bitrate:")) {
+                        const m = t.match(/tx bitrate:\s*([\d.]+)/)
+                        if (m) tx = parseFloat(m[1])
+                    }
+                }
+                root._liveLinkSsid = ssid
+                root._liveLinkRxMbps = rx
+                root._liveLinkTxMbps = tx
+                root._liveLinkDbm = dbm
+                root._liveLinkStandard = std
+                if (root._rawWifiListText) {
+                    root._parseWifiListText(root._rawWifiListText)
+                }
+            }
+        }
     }
 
     Process {
@@ -462,6 +557,7 @@ Singleton {
         stdout: StdioCollector {
             onStreamFinished: {
                 root.wifiScanning = false
+                root._rawWifiListText = text
                 root._parseWifiListText(text)
             }
         }
@@ -506,7 +602,6 @@ Singleton {
 
     Process {
         id: btCmdProc
-        onExited: rescanTimer.restart()
     }
 
     Process {
@@ -563,19 +658,19 @@ Singleton {
 
     Process {
         id: enableWifiProc
-        onExited: rescanTimer.restart()
+        onExited: root._refreshWifiStatus()
     }
     Process {
         id: disconnectProc
         onExited: {
-            rescanTimer.restart()
+            root._refreshWifiStatus()
             root.refreshActiveTelemetry()
         }
     }
     Process {
         id: forgetProc
         onExited: {
-            rescanTimer.restart()
+            root._refreshWifiStatus()
             root.refreshActiveTelemetry()
         }
     }
@@ -590,14 +685,15 @@ Singleton {
         onExited: exitCode => {
             if (exitCode === 0) root.wifiActionError = ""
             root.wifiConnectTarget = null
-            rescanTimer.restart()
+            root._refreshWifiStatus()
             root.refreshActiveTelemetry()
         }
     }
     Process {
         id: rescanProc
         onExited: {
-            wifiListProc.exec(["bash", "-c", "LC_ALL=C nmcli -t -f ACTIVE,SSID,BSSID,SIGNAL,SECURITY,CHAN,FREQ,RATE dev wifi list"])
+            root.wifiScanning = false
+            root._pollWifiList()
         }
     }
 

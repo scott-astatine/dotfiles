@@ -391,6 +391,21 @@ Item {
         const text = event.text || "";
         const ctrl = Boolean(event.modifiers & Qt.ControlModifier);
 
+        if (BluetoothStatus.pairingPrompt !== null) {
+            const ev = BluetoothStatus.pairingPrompt.event;
+            const needsInput = (ev === "pin" || ev === "passkey");
+            if (needsInput) {
+                return;
+            }
+            if (key === Qt.Key_Return || key === Qt.Key_Enter || text === "y" || text === "Y") {
+                BluetoothStatus.respondPairing(true, "");
+            } else if (key === Qt.Key_Escape || text === "n" || text === "N" || text === "q") {
+                BluetoothStatus.respondPairing(false);
+            }
+            event.accepted = true;
+            return;
+        }
+
         if (root.mode === "SEARCH" || root.mode === "PASSWORD") {
             return;
         }
@@ -926,8 +941,8 @@ Item {
                 // 2. TOP MODAL STRIP (Password Input / Confirm Forget / Status / Errors)
                 Rectangle {
                     id: topModalStrip
-                    readonly property bool hasError: Network.wifiActionError !== "" || root.statusIsError
-                    visible: root.mode === "PASSWORD" || root.mode === "CONFIRM" || root.statusMessage !== "" || Network.wifiActionError !== ""
+                    readonly property bool hasError: Network.wifiActionError !== "" || BluetoothStatus.pairingError !== "" || root.statusIsError
+                    visible: root.mode === "PASSWORD" || root.mode === "CONFIRM" || root.statusMessage !== "" || Network.wifiActionError !== "" || BluetoothStatus.pairingError !== ""
                     Layout.fillWidth: true
                     Layout.preferredHeight: 42
                     radius: 9
@@ -1074,10 +1089,10 @@ Item {
                         StyledText {
                             visible: root.mode !== "PASSWORD" && root.mode !== "CONFIRM"
                             Layout.fillWidth: true
-                            text: Network.wifiActionError || root.statusMessage
+                            text: Network.wifiActionError || BluetoothStatus.pairingError || root.statusMessage
                             font.family: Appearance.font.family.monospace
                             font.pixelSize: 13
-                            color: Network.wifiActionError || root.statusIsError ? theme.dangerColor : theme.accentPrimary
+                            color: Network.wifiActionError || BluetoothStatus.pairingError || root.statusIsError ? theme.dangerColor : theme.accentPrimary
                             elide: Text.ElideRight
                         }
                     }
@@ -1852,6 +1867,249 @@ Item {
                                     text: footerCap.modelData.label
                                     font.pixelSize: 12
                                     color: theme.textSecondary
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Bluetooth Pairing Confirmation / Passkey / PIN Modal Overlay
+            Item {
+                id: btPairingOverlay
+                readonly property var prompt: BluetoothStatus.pairingPrompt
+                readonly property string ev: prompt?.event ?? ""
+                readonly property bool needsInput: ev === "pin" || ev === "passkey"
+                readonly property bool isDisplayOnly: ev === "display_passkey" || ev === "display_pin"
+                readonly property string codeText: prompt?.passkey || prompt?.pincode || ""
+                visible: prompt !== null
+                anchors.fill: parent
+                z: 28
+
+                Connections {
+                    target: BluetoothStatus
+                    function onPairingPromptChanged() {
+                        const p = BluetoothStatus.pairingPrompt;
+                        if (!p) {
+                            btPairingInput.text = "";
+                            return;
+                        }
+                        if (root.activeTab !== "bluetooth") root.activeTab = "bluetooth";
+                        btPairingInput.text = "";
+                        Qt.callLater(() => {
+                            if (p.event === "pin" || p.event === "passkey") {
+                                btPairingInput.forceActiveFocus();
+                            } else {
+                                root.forceActiveFocus();
+                            }
+                        });
+                    }
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    color: ColorUtils.applyAlpha("#06070a", 0.62)
+                    MouseArea { anchors.fill: parent }
+                }
+
+                Rectangle {
+                    width: Math.min(440, parent.width - 40)
+                    implicitHeight: pairingCol.implicitHeight + 36
+                    anchors.centerIn: parent
+                    radius: 12
+                    color: Appearance.glass.popoverBg
+                    border.width: 1.5
+                    border.color: theme.accentPrimary
+
+                    ColumnLayout {
+                        id: pairingCol
+                        anchors {
+                            fill: parent
+                            margins: 18
+                        }
+                        spacing: 12
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+
+                            MaterialSymbol {
+                                text: btPairingOverlay.needsInput ? "pin" : "bluetooth_searching"
+                                iconSize: 20
+                                color: theme.accentPrimary
+                            }
+
+                            StyledText {
+                                Layout.fillWidth: true
+                                text: {
+                                    switch (btPairingOverlay.ev) {
+                                        case "confirm": return "PAIRING // CONFIRM PASSKEY";
+                                        case "pin": return "PAIRING // ENTER PIN";
+                                        case "passkey": return "PAIRING // ENTER PASSKEY";
+                                        case "authorize": return "PAIRING // AUTHORIZE DEVICE";
+                                        case "authorize_service": return "PAIRING // AUTHORIZE SERVICE";
+                                        case "display_passkey": return "PAIRING // TYPE PASSKEY";
+                                        case "display_pin": return "PAIRING // TYPE PIN";
+                                        default: return "BLUETOOTH PAIRING";
+                                    }
+                                }
+                                font.family: Appearance.font.family.monospace
+                                font.pixelSize: 12
+                                font.weight: Font.Bold
+                                color: theme.accentPrimary
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            height: 1
+                            color: theme.dividerColor
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 3
+
+                            StyledText {
+                                Layout.fillWidth: true
+                                text: btPairingOverlay.prompt?.name || "Bluetooth Device"
+                                font.pixelSize: 17
+                                font.weight: Font.DemiBold
+                                color: theme.textPrimary
+                                elide: Text.ElideRight
+                            }
+
+                            StyledText {
+                                Layout.fillWidth: true
+                                text: btPairingOverlay.prompt?.mac || ""
+                                font.family: Appearance.font.family.monospace
+                                font.pixelSize: 12
+                                color: theme.textMuted
+                            }
+                        }
+
+                        // Large monospace passkey / PIN display
+                        Rectangle {
+                            visible: btPairingOverlay.codeText !== ""
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 62
+                            radius: 8
+                            color: theme.inputBg
+                            border.width: 1
+                            border.color: ColorUtils.applyAlpha(theme.accentPrimary, 0.45)
+
+                            StyledText {
+                                anchors.centerIn: parent
+                                text: btPairingOverlay.codeText
+                                font.family: Appearance.font.family.monospace
+                                font.pixelSize: 32
+                                font.weight: Font.Bold
+                                font.letterSpacing: 6
+                                color: theme.textPrimary
+                            }
+                        }
+
+                        // PIN / passkey input box
+                        TextField {
+                            id: btPairingInput
+                            visible: btPairingOverlay.needsInput
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 40
+                            font.family: Appearance.font.family.monospace
+                            font.pixelSize: 16
+                            color: theme.textPrimary
+                            placeholderText: btPairingOverlay.ev === "pin" ? "Enter PIN code..." : "Enter 6-digit passkey..."
+                            placeholderTextColor: theme.textMuted
+                            inputMethodHints: btPairingOverlay.ev === "passkey" ? Qt.ImhDigitsOnly : Qt.ImhNone
+                            background: Rectangle {
+                                radius: 7
+                                color: theme.inputBg
+                                border.width: 1
+                                border.color: btPairingInput.activeFocus ? theme.accentPrimary : theme.dividerColor
+                            }
+                            Keys.onPressed: event => {
+                                if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                    BluetoothStatus.respondPairing(true, btPairingInput.text);
+                                    event.accepted = true;
+                                } else if (event.key === Qt.Key_Escape) {
+                                    BluetoothStatus.respondPairing(false);
+                                    event.accepted = true;
+                                }
+                            }
+                        }
+
+                        StyledText {
+                            Layout.fillWidth: true
+                            wrapMode: Text.Wrap
+                            font.pixelSize: 13
+                            color: theme.textSecondary
+                            text: {
+                                switch (btPairingOverlay.ev) {
+                                    case "confirm": return "Verify this 6-digit passkey matches what is shown on your device.";
+                                    case "display_passkey":
+                                    case "display_pin": return "Enter this code on the Bluetooth device and press Enter.";
+                                    case "pin":
+                                    case "passkey": return "Enter the pairing code displayed on or required by the device.";
+                                    case "authorize_service": return `Allow service access (${btPairingOverlay.prompt?.uuid || "unknown"})?`;
+                                    default: return "Allow this device to pair and connect?";
+                                }
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 10
+
+                            Rectangle {
+                                visible: !btPairingOverlay.isDisplayOnly
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 36
+                                radius: 7
+                                color: rejectMouse.containsMouse ? theme.dangerBg : theme.cardBg
+                                border.width: 1
+                                border.color: rejectMouse.containsMouse ? theme.dangerColor : theme.dividerColor
+
+                                StyledText {
+                                    anchors.centerIn: parent
+                                    text: "REJECT (Esc)"
+                                    font.family: Appearance.font.family.monospace
+                                    font.pixelSize: 12
+                                    font.weight: Font.Bold
+                                    color: rejectMouse.containsMouse ? theme.dangerColor : theme.textSecondary
+                                }
+                                MouseArea {
+                                    id: rejectMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: BluetoothStatus.respondPairing(false)
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 36
+                                radius: 7
+                                color: confirmMouse.containsMouse
+                                    ? ColorUtils.applyAlpha(theme.accentPrimary, 0.30)
+                                    : ColorUtils.applyAlpha(theme.accentPrimary, 0.18)
+                                border.width: 1
+                                border.color: theme.accentPrimary
+
+                                StyledText {
+                                    anchors.centerIn: parent
+                                    text: btPairingOverlay.isDisplayOnly ? "CLOSE (Esc)" : (btPairingOverlay.needsInput ? "SUBMIT (Enter)" : "CONFIRM (Enter)")
+                                    font.family: Appearance.font.family.monospace
+                                    font.pixelSize: 12
+                                    font.weight: Font.Bold
+                                    color: theme.textPrimary
+                                }
+                                MouseArea {
+                                    id: confirmMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: BluetoothStatus.respondPairing(!btPairingOverlay.isDisplayOnly, btPairingInput.text)
                                 }
                             }
                         }

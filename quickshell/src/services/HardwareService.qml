@@ -8,6 +8,7 @@ import Quickshell.Bluetooth
 import Quickshell.Io
 import QtQuick
 import "../core"
+import "../core/functions"
 
 /**
  * HardwareService: Unified domain service managing Audio, Network, Bluetooth, Brightness, and Battery.
@@ -140,12 +141,63 @@ Singleton {
     ]
     property string _inspectedBtMac: ""
     property var bluetoothDeviceMeta: ({})
+    property bool bluetoothAgentReady: false
+    property var bluetoothPairingPrompt: null
+    property string bluetoothPairingError: ""
+    property var _pendingBtPairDevice: null
+    property string _pendingBtPairAddress: ""
+
+    function _ensureBluetoothPairable() {
+        if (Bluetooth.defaultAdapter && Bluetooth.defaultAdapter.enabled) {
+            if (typeof Bluetooth.defaultAdapter.pairable === "boolean") {
+                Bluetooth.defaultAdapter.pairable = true;
+            } else {
+                btCmdProc.exec(["bluetoothctl", "pairable", "on"]);
+            }
+        }
+    }
+
+    function _sendBtAgentCommand(obj) {
+        if (!btAgentProc.running) return;
+        btAgentProc.write(JSON.stringify(obj) + "\n");
+    }
+
+    function respondBluetoothPairing(accept, value = "") {
+        const prompt = root.bluetoothPairingPrompt;
+        if (!prompt) return;
+        if (prompt.event === "display_passkey" || prompt.event === "display_pin") {
+            root.bluetoothPairingPrompt = null;
+            return;
+        }
+        if (accept && (prompt.event === "pin" || prompt.event === "passkey")) {
+            root._sendBtAgentCommand({ id: prompt.id, action: "submit", value: String(value || "").trim() });
+        } else {
+            root._sendBtAgentCommand({ id: prompt.id, action: accept ? "accept" : "reject" });
+        }
+        root.bluetoothPairingPrompt = null;
+    }
+
+    function cancelBluetoothPairing() {
+        if (root.bluetoothPairingPrompt) {
+            root._sendBtAgentCommand({ action: "cancel_all" });
+            root.bluetoothPairingPrompt = null;
+        }
+        if (root._pendingBtPairDevice && typeof root._pendingBtPairDevice.cancelPair === "function") {
+            root._pendingBtPairDevice.cancelPair();
+        }
+        root._pendingBtPairDevice = null;
+        root._pendingBtPairAddress = "";
+    }
 
     function setBluetoothEnabled(enabled) {
         if (Bluetooth.defaultAdapter) {
             Bluetooth.defaultAdapter.enabled = Boolean(enabled);
+            if (enabled && typeof Bluetooth.defaultAdapter.pairable === "boolean") {
+                Bluetooth.defaultAdapter.pairable = true;
+            }
         }
         btCmdProc.exec(["bluetoothctl", "power", enabled ? "on" : "off"]);
+        if (enabled) Qt.callLater(() => root._ensureBluetoothPairable());
     }
 
     function setBluetoothDiscovering(enabled) {
@@ -153,18 +205,22 @@ Singleton {
             if (enabled && !Bluetooth.defaultAdapter.enabled) {
                 Bluetooth.defaultAdapter.enabled = true;
             }
+            if (enabled) root._ensureBluetoothPairable();
             Bluetooth.defaultAdapter.discovering = Boolean(enabled);
         }
     }
 
     function toggleBluetoothDevice(dev) {
         if (!dev) return;
+        root.bluetoothPairingError = "";
         if (dev.connected) {
             dev.disconnect();
+        } else if (!dev.paired && typeof dev.pair === "function") {
+            root._ensureBluetoothPairable();
+            root._pendingBtPairDevice = dev;
+            root._pendingBtPairAddress = dev.address || "";
+            dev.pair();
         } else {
-            if (!dev.paired && typeof dev.pair === "function") {
-                dev.pair();
-            }
             if (typeof dev.trusted === "boolean") {
                 dev.trusted = true;
             } else if (dev.address) {
@@ -173,6 +229,108 @@ Singleton {
             dev.connect();
         }
         if (dev.address) inspectBluetoothDevice(dev.address);
+    }
+
+    Connections {
+        target: root._pendingBtPairDevice
+        ignoreUnknownSignals: true
+        function onPairedChanged() {
+            const dev = root._pendingBtPairDevice;
+            if (!dev || !dev.paired) return;
+            root._pendingBtPairDevice = null;
+            root._pendingBtPairAddress = "";
+            root.bluetoothPairingError = "";
+            root.bluetoothPairingPrompt = null;
+            if (typeof dev.trusted === "boolean") {
+                dev.trusted = true;
+            } else if (dev.address) {
+                btCmdProc.exec(["bluetoothctl", "trust", dev.address]);
+            }
+            btPostPairTimer.targetDevice = dev;
+            btPostPairTimer.restart();
+        }
+        function onPairingChanged() {
+            const dev = root._pendingBtPairDevice;
+            if (!dev || dev.pairing || dev.paired) return;
+            // Pairing stopped without establishing a bond
+            btPairFailGraceTimer.restart();
+        }
+    }
+
+    Timer {
+        id: btPairFailGraceTimer
+        interval: 450
+        repeat: false
+        onTriggered: {
+            const dev = root._pendingBtPairDevice;
+            if (dev && !dev.paired && !dev.pairing) {
+                root._pendingBtPairDevice = null;
+                root._pendingBtPairAddress = "";
+                root.bluetoothPairingPrompt = null;
+            }
+        }
+    }
+
+    Timer {
+        id: btPostPairTimer
+        property var targetDevice: null
+        interval: 200
+        repeat: false
+        onTriggered: {
+            const dev = targetDevice;
+            targetDevice = null;
+            if (!dev) return;
+            dev.connect();
+            if (dev.address) root.inspectBluetoothDevice(dev.address);
+        }
+    }
+
+    Timer {
+        id: btAgentRestartTimer
+        interval: 4000
+        repeat: false
+        onTriggered: {
+            if (!Directories.isGreeterMode && root.bluetoothAvailable && !btAgentProc.running) {
+                btAgentProc.running = true;
+            }
+        }
+    }
+
+    Process {
+        id: btAgentProc
+        stdinEnabled: true
+        command: ["python3", `${FileUtils.trimFileProtocol(Directories.scriptPath)}/bluetooth/bt_agent.py`]
+        running: !Directories.isGreeterMode && root.bluetoothAvailable
+        stdout: SplitParser {
+            onRead: line => {
+                const raw = (line || "").trim();
+                if (!raw) return;
+                try {
+                    const msg = JSON.parse(raw);
+                    if (msg.event === "registered") {
+                        root.bluetoothAgentReady = true;
+                    } else if (msg.event === "cancel") {
+                        root.bluetoothPairingPrompt = null;
+                    } else if (msg.event === "error") {
+                        root.bluetoothPairingError = String(msg.message || "Bluetooth agent error");
+                    } else if (msg.event === "confirm" || msg.event === "authorize" || msg.event === "authorize_service"
+                        || msg.event === "pin" || msg.event === "passkey"
+                        || msg.event === "display_passkey" || msg.event === "display_pin") {
+                        root.bluetoothPairingError = "";
+                        root.bluetoothPairingPrompt = msg;
+                        if (!GlobalStates.bluetoothPopupOpen) {
+                            GlobalStates.wifiPopupOpen = false;
+                            GlobalStates.bluetoothPopupOpen = true;
+                        }
+                    }
+                } catch (e) {}
+            }
+        }
+        onExited: {
+            root.bluetoothAgentReady = false;
+            root.bluetoothPairingPrompt = null;
+            btAgentRestartTimer.restart();
+        }
     }
 
     function setBluetoothTrusted(dev, trusted) {
@@ -383,6 +541,7 @@ Singleton {
     }
 
     Component.onCompleted: {
+        root._ensureBluetoothPairable()
         root._refreshWifiStatus()
         root._refreshLiveLink()
     }

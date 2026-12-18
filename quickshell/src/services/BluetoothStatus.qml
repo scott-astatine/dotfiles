@@ -21,6 +21,9 @@ Singleton {
     readonly property var unpairedDevices: HardwareService.bluetoothUnpairedDevices
     readonly property var friendlyDeviceList: HardwareService.bluetoothFriendlyDeviceList
     readonly property var deviceMeta: HardwareService.bluetoothDeviceMeta
+    readonly property bool agentReady: HardwareService.bluetoothAgentReady
+    readonly property var pairingPrompt: HardwareService.bluetoothPairingPrompt
+    readonly property string pairingError: HardwareService.bluetoothPairingError
 
     function setEnabled(enabled) { HardwareService.setBluetoothEnabled(enabled); }
     function setDiscovering(enabled) { HardwareService.setBluetoothDiscovering(enabled); }
@@ -28,4 +31,6 @@ Singleton {
     function toggleDevice(dev) { HardwareService.toggleBluetoothDevice(dev); }
     function setTrusted(dev, trusted) { HardwareService.setBluetoothTrusted(dev, trusted); }
     function forgetDevice(dev) { HardwareService.forgetBluetoothDevice(dev); }
+    function respondPairing(accept, value = "") { HardwareService.respondBluetoothPairing(accept, value); }
+    function cancelPairing() { HardwareService.cancelBluetoothPairing(); }
 }

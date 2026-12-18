@@ -45,10 +45,12 @@ MouseArea {
         id: lockTheme
     }
 
+    readonly property string fallbackWallpaperPath: Quickshell.shellPath("assets/default_wallpaper.jpg")
+
     function resolvedWallpaperSource() {
         let path = (Config.options.background.wallpaperPath && Config.options.background.wallpaperPath.length > 0)
             ? Config.options.background.wallpaperPath
-            : "";
+            : root.fallbackWallpaperPath;
 
         // Video wallpapers fall back cleanly to their extracted poster thumbnail so lock stays crisp & lightweight
         const lower = path.toLowerCase();
@@ -83,6 +85,11 @@ MouseArea {
         id: bgImage
         anchors.fill: parent
         source: root.resolvedWallpaperSource()
+        onStatusChanged: {
+            if (status === Image.Error && !String(source).includes("default_wallpaper.jpg")) {
+                source = "file://" + root.fallbackWallpaperPath;
+            }
+        }
         fillMode: Image.PreserveAspectCrop
         asynchronous: true
         cache: false

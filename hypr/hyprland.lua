@@ -1,6 +1,11 @@
--- Wispr Flow: starts it at login. Added by its installer, removed by its --uninstall.
+-- Optional Wispr Flow autostart (runs only if installed in user config)
 hl.on("hyprland.start", function()
-	hl.exec_cmd('"/home/scott/.config/wispr-flow/hyprland-autostart"')
+	local wf = (os.getenv("HOME") or "") .. "/.config/wispr-flow/hyprland-autostart"
+	local f = io.open(wf, "r")
+	if f then
+		f:close()
+		hl.exec_cmd('"' .. wf .. '"')
+	end
 end)
 -- Helper function to parse legacy colors.conf dynamically
 
@@ -26,6 +31,14 @@ local colors = load_colors("~/.config/hypr/colors.conf")
 ------------------
 ---- MONITORS ----
 ------------------
+-- Generic auto-config fallback for any connected display
+hl.monitor({
+	output = "",
+	mode = "preferred",
+	position = "auto",
+	scale = "auto",
+})
+-- Optional per-connector tuning when attached
 hl.monitor({
 	output = "eDP-1",
 	mode = "1920x1080@60",
@@ -205,11 +218,34 @@ hl.device({
 ---- WINDOWS AND WORKSPACES ---
 -------------------------------
 
--- Persistent default workspaces (eDP-1: 1 & 4, HDMI-A-1: 2 & 3)
-hl.workspace_rule({ workspace = "1", monitor = "eDP-1", default = true, persistent = true })
-hl.workspace_rule({ workspace = "2", monitor = "HDMI-A-1", default = true, persistent = true })
-hl.workspace_rule({ workspace = "3", monitor = "HDMI-A-1", persistent = true })
-hl.workspace_rule({ workspace = "4", monitor = "eDP-1", persistent = true })
+-- Helper to check DRM connector status without blocking subprocesses
+local function is_connector_connected(name)
+	local p = io.popen("cat /sys/class/drm/card*-" .. name .. "/status 2>/dev/null")
+	if not p then
+		return false
+	end
+	for line in p:lines() do
+		if line == "connected" then
+			p:close()
+			return true
+		end
+	end
+	p:close()
+	return false
+end
+
+-- Persistent default workspaces (split across eDP-1 & HDMI-A-1 when both are connected; portable otherwise)
+if is_connector_connected("eDP-1") and is_connector_connected("HDMI-A-1") then
+	hl.workspace_rule({ workspace = "1", monitor = "eDP-1", default = true, persistent = true })
+	hl.workspace_rule({ workspace = "2", monitor = "HDMI-A-1", default = true, persistent = true })
+	hl.workspace_rule({ workspace = "3", monitor = "HDMI-A-1", persistent = true })
+	hl.workspace_rule({ workspace = "4", monitor = "eDP-1", persistent = true })
+else
+	hl.workspace_rule({ workspace = "1", default = true, persistent = true })
+	hl.workspace_rule({ workspace = "2", persistent = true })
+	hl.workspace_rule({ workspace = "3", persistent = true })
+	hl.workspace_rule({ workspace = "4", persistent = true })
+end
 
 hl.window_rule({
 	name = "zen-workspace-3",
@@ -288,6 +324,15 @@ hl.layer_rule({
 hl.layer_rule({
 	name = "quickshell-clipboard-glass",
 	match = { namespace = "^quickshell:clipboard$" },
+	blur = true,
+	ignore_alpha = 0.24,
+	xray = false,
+})
+
+-- Apply frosted glass blur strictly inside Cockpit Settings HUD chamfered panes
+hl.layer_rule({
+	name = "quickshell-settings-glass",
+	match = { namespace = "^quickshell:settings$" },
 	blur = true,
 	ignore_alpha = 0.24,
 	xray = false,

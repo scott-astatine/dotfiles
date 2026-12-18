@@ -18,6 +18,7 @@ import "../modules/regionSelector"
 import "../modules/screenCorners"
 import "../modules/screenTranslator"
 import "../modules/sessionScreen"
+import "../modules/settings"
 import "../modules/drawers/right"
 import "../modules/overlay"
 import "../modules/connectivity"
@@ -46,6 +47,7 @@ Scope {
     ScreenCorners {}
     ScreenTranslator {}
     SessionScreen {}
+    SettingsPanel {}
     SidebarRight {}
     ConnectivityPanel {}
     ThemeInspector {}

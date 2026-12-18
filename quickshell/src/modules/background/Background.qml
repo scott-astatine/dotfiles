@@ -41,8 +41,9 @@ Variants {
         property int lastWorkspaceId: relevantWindows[relevantWindows.length - 1]?.workspace.id || 10
         property int workspaceChunkSize: Config?.options.bar.workspaces.shown ?? 10
         property int totalWorkspaces: Math.ceil(lastWorkspaceId / workspaceChunkSize) * workspaceChunkSize
-        // Wallpaper (committed Config + non-mutating live preview override)
-        readonly property string committedWallpaperPath: Config.options.background.wallpaperPath || ""
+        // Wallpaper (committed Config + non-mutating live preview override + bundled fallback)
+        readonly property string fallbackWallpaperPath: Quickshell.shellPath("assets/default_wallpaper.jpg")
+        readonly property string committedWallpaperPath: Config.options.background.wallpaperPath || fallbackWallpaperPath
         readonly property string activeRawPath: (Wallpapers.previewActive && Wallpapers.previewWallpaperPath) ? Wallpapers.previewWallpaperPath : committedWallpaperPath
         property bool wallpaperIsVideo: activeRawPath.endsWith(".mp4") || activeRawPath.endsWith(".webm") || activeRawPath.endsWith(".mkv") || activeRawPath.endsWith(".avi") || activeRawPath.endsWith(".mov")
         readonly property bool committedIsVideo: committedWallpaperPath.endsWith(".mp4") || committedWallpaperPath.endsWith(".webm") || committedWallpaperPath.endsWith(".mkv") || committedWallpaperPath.endsWith(".avi") || committedWallpaperPath.endsWith(".mov")
@@ -144,7 +145,7 @@ Variants {
             }
         }
 
-        property string activeWallpaperSource: bgRoot.wallpaperSafetyTriggered ? "" : (bgRoot.wallpaperPath ? (bgRoot.wallpaperPath.startsWith("file://") ? `${bgRoot.wallpaperPath}?v=${bgRoot.reloadToken}` : `file://${bgRoot.wallpaperPath}?v=${bgRoot.reloadToken}`) : "")
+        property string activeWallpaperSource: bgRoot.wallpaperSafetyTriggered ? "" : (bgRoot.wallpaperPath ? (bgRoot.wallpaperPath.startsWith("file://") ? `${bgRoot.wallpaperPath}?v=${bgRoot.reloadToken}` : `file://${bgRoot.wallpaperPath}?v=${bgRoot.reloadToken}`) : `file://${bgRoot.fallbackWallpaperPath}`)
 
         onActiveWallpaperSourceChanged: {
             prevWallpaper.source = bgRoot.lastRenderedSource || "";
@@ -236,6 +237,12 @@ Variants {
                         wallpaper.opacity = 1.0;
                         wallpaper.scale = 1.0;
                         prevWallpaper.opacity = 0.0;
+                    } else if (status === Image.Error && !String(wallpaper.source).includes("default_wallpaper.jpg")) {
+                        const fb = `file://${bgRoot.fallbackWallpaperPath}`;
+                        wallpaper.source = fb;
+                        bgRoot.lastRenderedSource = fb;
+                        getWallpaperSizeProc.path = bgRoot.fallbackWallpaperPath;
+                        getWallpaperSizeProc.running = true;
                     }
                 }
 

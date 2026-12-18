@@ -88,8 +88,9 @@ StyledPopup {
             }
 
             TelemetryGraphCard {
+                visible: ResourceUsage.gpuAvailable
                 title: "GPU LOAD"
-                subtitle: "GTX 1650"
+                subtitle: ResourceUsage.gpuName || "GPU"
                 headline: `${Math.round((ResourceUsage.gpuUsage || 0) * 100)}%`
                 footline: "CORE"
                 history: ResourceUsage.gpuUsageHistory
@@ -97,8 +98,9 @@ StyledPopup {
             }
 
             TelemetryGraphCard {
+                visible: ResourceUsage.gpuAvailable
                 title: "GPU TEMP"
-                subtitle: "NVIDIA"
+                subtitle: ResourceUsage.gpuName ? "NVIDIA" : "GPU"
                 headline: `${ResourceUsage.gpuTemp}°C`
                 footline: Number(ResourceUsage.gpuTemp) >= 85 ? "HOT" : "THERMAL"
                 history: ResourceUsage.gpuTempHistory
@@ -115,6 +117,7 @@ StyledPopup {
             }
 
             TelemetryGraphCard {
+                visible: ResourceUsage.gpuAvailable
                 title: "VRAM USAGE"
                 subtitle: "GPU MEM"
                 headline: `${root.formatMbToGiB(ResourceUsage.vramUsedMb)} GiB`

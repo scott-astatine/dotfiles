@@ -233,7 +233,7 @@ Item {
                 RowLayout {
                     spacing: 8
                     Text {
-                        text: "이영수"
+                        text: (Config.options?.sidebar?.displayName || "").trim() || SystemInfo.username
                         font.family: "Noto Serif CJK KR"
                         font.pixelSize: 22
                         font.weight: Font.Bold

@@ -16,7 +16,6 @@ import Quickshell
 Item {
     id: root
     required property var theme
-    required property string settingsQmlPath
     property bool cheatsheetOpen: false
 
     signal requestClose()
@@ -99,9 +98,9 @@ Item {
                 }
             }
 
-            // Korean serif username
+            // Configurable display username (falls back to OS username)
             Text {
-                text: "이영수"
+                text: (Config.options?.sidebar?.displayName || "").trim() || SystemInfo.username
                 font.family: "Noto Serif CJK KR"
                 font.pixelSize: 44
                 font.weight: Font.Bold
@@ -188,7 +187,7 @@ Item {
                     tooltip: Translation.tr("Settings")
                     onTriggered: {
                         root.requestClose();
-                        Quickshell.execDetached(["qs", "-p", root.settingsQmlPath]);
+                        GlobalStates.settingsOpen = true;
                     }
                 }
 

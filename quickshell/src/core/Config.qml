@@ -248,6 +248,7 @@ Singleton {
                 property bool borderless: false // true for no grouping of items
                 property string topLeftIcon: "spark" // Options: "distro" or any icon name in ~/.config/quickshell/ii/assets/icons
                 property bool showBackground: true
+                property bool showBatteryPercentage: true
                 property bool verbose: true
                 property bool vertical: false
                 property JsonObject resources: JsonObject {
@@ -497,6 +498,7 @@ Singleton {
             }
 
             property JsonObject sidebar: JsonObject {
+                property string displayName: ""
                 property bool keepRightSidebarLoaded: true
                 property JsonObject translator: JsonObject {
                     property bool enable: false

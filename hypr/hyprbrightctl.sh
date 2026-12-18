@@ -27,15 +27,16 @@ direction=$arg
 monitor_data=$(hyprctl monitors -j)
 focused_name=$(echo $monitor_data | jq -r '.[] | select(.focused == true) | .name')
 
-if [ "$focused_name" == "eDP-1" ]; then
-    if [ "$direction" == "-" ]; then
-        echo "eDP-1 brightness set"
-        brightnessctl set 5%-
-    else
-        brightnessctl set +5%
-        echo "eDP-1 brightness set"
-    fi
-else
-    focused_id=$(echo $monitor_data | jq -r '.[] | select(.focused == true) | .id')
-    ddcutil --display=1 setvcp 10 $direction 10
-fi
+case "$focused_name" in
+    eDP-*|LVDS-*)
+        if [ "$direction" = "-" ]; then
+            brightnessctl set 5%-
+        else
+            brightnessctl set +5%
+        fi
+        echo "$focused_name brightness set"
+        ;;
+    *)
+        ddcutil --display=1 setvcp 10 "$direction" 10
+        ;;
+esac

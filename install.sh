@@ -10,22 +10,22 @@ PACKAGES=(
     # Hyprland compositor and the companion utilities used by these configs.
     hyprland hyprcursor hyprpicker hyprshot hyprsunset hyprpolkitagent
     xdg-desktop-portal xdg-desktop-portal-hyprland xdg-desktop-portal-gtk xorg-xwayland
-    # Quickshell imports these QML modules directly.
-    qt6-5compat qt6-positioning
-    kitty dolphin rofi fish tmux btop easyeffects blueman network-manager-applet
+    # Quickshell imports these QML modules and CLI utilities directly.
+    qt6-5compat qt6-positioning qt6-multimedia qt6-shadertools
+    kitty dolphin fish tmux btop easyeffects
     pipewire pipewire-pulse wireplumber
     networkmanager bluez bluez-utils
     wl-clipboard cliphist grim slurp wf-recorder libnotify
-    jq curl file imagemagick matugen iputils
-    brightnessctl ddcutil playerctl pavucontrol
+    jq curl file imagemagick matugen iputils libqalculate
+    brightnessctl ddcutil playerctl
     fcitx5 fcitx5-gtk fcitx5-qt fcitx5-hangul fcitx5-configtool qt6ct
     gnome-keyring libsecret
-    noto-fonts noto-fonts-cjk ttf-jetbrains-mono-nerd ttf-roboto ttf-material-symbols-variable fontconfig libarchive
+    noto-fonts noto-fonts-cjk noto-fonts-emoji ttf-jetbrains-mono-nerd ttf-roboto ttf-material-symbols-variable fontconfig libarchive
     python python-click python-gobject python-loguru python-tqdm
     python-opencv python-numpy python-pillow gnome-desktop-4
 )
 
-AUR_FONT_PACKAGES=(otf-space-grotesk ttf-readex-pro)
+AUR_PACKAGES=(otf-space-grotesk ttf-readex-pro ttf-nanum mpvpaper)
 
 die() {
     printf 'Error: %s\n' "$*" >&2
@@ -55,15 +55,18 @@ for package in "${PACKAGES[@]}"; do
     fi
 done
 
-missing_aur_font_packages=()
-for package in "${AUR_FONT_PACKAGES[@]}"; do
+missing_aur_packages=()
+if ! command -v quickshell >/dev/null 2>&1 && ! pacman -Qq quickshell >/dev/null 2>&1 && ! pacman -Qq quickshell-git >/dev/null 2>&1; then
+    missing_aur_packages+=(quickshell-git)
+fi
+for package in "${AUR_PACKAGES[@]}"; do
     if ! pacman -Qq "$package" >/dev/null 2>&1; then
-        missing_aur_font_packages+=("$package")
+        missing_aur_packages+=("$package")
     fi
 done
 
-if ((${#missing_aur_font_packages[@]})) && ! command -v yay >/dev/null 2>&1 && ! command -v paru >/dev/null 2>&1; then
-    die "Install yay or paru to install the AUR fonts: ${missing_aur_font_packages[*]}"
+if ((${#missing_aur_packages[@]})) && ! command -v yay >/dev/null 2>&1 && ! command -v paru >/dev/null 2>&1; then
+    die "Install yay or paru to install the AUR packages: ${missing_aur_packages[*]}"
 fi
 
 if pacman -Qq hyprland >/dev/null 2>&1; then
@@ -87,17 +90,18 @@ for package in "${PACKAGES[@]}"; do
     pacman -Qq "$package" >/dev/null 2>&1 || die "Package installation did not provide '$package'."
 done
 
-if ((${#missing_aur_font_packages[@]})); then
+if ((${#missing_aur_packages[@]})); then
     if command -v yay >/dev/null 2>&1; then
-        yay -S --needed "${missing_aur_font_packages[@]}"
+        yay -S --needed "${missing_aur_packages[@]}"
     elif command -v paru >/dev/null 2>&1; then
-        paru -S --needed "${missing_aur_font_packages[@]}"
+        paru -S --needed "${missing_aur_packages[@]}"
     fi
 fi
 
-for package in "${AUR_FONT_PACKAGES[@]}"; do
-    pacman -Qq "$package" >/dev/null 2>&1 || die "AUR font installation did not provide '$package'."
+for package in "${AUR_PACKAGES[@]}"; do
+    pacman -Qq "$package" >/dev/null 2>&1 || die "AUR package installation did not provide '$package'."
 done
+command -v quickshell >/dev/null 2>&1 || die "Quickshell binary was not found after installation."
 
 installed_hyprland_version="$(pacman -Q hyprland | awk '{print $2}')"
 (( $(vercmp "$installed_hyprland_version" "$MIN_HYPRLAND_LUA_VERSION") >= 0 )) || \
@@ -186,5 +190,9 @@ if ! systemctl --user enable --now pipewire.socket pipewire-pulse.socket wireplu
     printf 'Warning: could not start PipeWire user services now; they can be started after login.\n' >&2
 fi
 
+if getent group i2c >/dev/null 2>&1 && ! id -nG "$USER" | grep -qw i2c; then
+    printf 'Note: add your user to the i2c group for external monitor DDC brightness (`sudo usermod -aG i2c %s`).\n' "$USER"
+fi
+
 printf '\nInstallation complete. Log out and choose the Hyprland session to start the desktop.\n'
-printf 'Optional bindings for Spotify, Discord, Antigravity, and Zen Browser assume those apps are installed separately.\n'
+printf 'Optional bindings for Spotify, Discord, Antigravity, Zen Browser, and Cursor theme (Moga-Neon-Red) can be installed separately.\n'

@@ -80,7 +80,7 @@
             "workspaceZoom": 1.07
         },
         "thumbnailPath": "",
-        "wallpaperPath": "/home/scott/.cache/wallpaper_backups/anime_dark_4k_20261218_201550.jpg",
+        "wallpaperPath": "",
         "widgets": {
             "clock": {
                 "cookie": {
@@ -168,6 +168,7 @@
         "screenList": [
         ],
         "showBackground": true,
+        "showBatteryPercentage": true,
         "tooltips": {
             "clickToShow": false
         },
@@ -244,7 +245,7 @@
     },
     "fileExplorer": {
         "defaultPath": "",
-        "lastVisitedPath": "/home/scott/Projects/rustlings/exercises/23_conversions",
+        "lastVisitedPath": "",
         "marks": [
         ],
         "pinnedPlaces": [
@@ -416,6 +417,7 @@
             "valueScroll": true,
             "visualize": false
         },
+        "displayName": "",
         "keepRightSidebarLoaded": true,
         "translator": {
             "delay": 300,
@@ -430,7 +432,7 @@
     "time": {
         "dateFormat": "ddd, dd/MM",
         "dateWithYearFormat": "dd/MM/yyyy",
-        "format": "hh:mm:ss",
+        "format": "hh:mm",
         "pomodoro": {
             "breakTime": 300,
             "cyclesBeforeLongBreak": 4,

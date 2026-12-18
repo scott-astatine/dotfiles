@@ -22,6 +22,8 @@ Singleton {
     readonly property real cpuUsage: EnvironmentService.cpuUsage
     readonly property string cpuTemp: EnvironmentService.cpuTemp
     readonly property real cpuTempValue: EnvironmentService.cpuTempValue
+    readonly property bool gpuAvailable: EnvironmentService.gpuAvailable
+    readonly property string gpuName: EnvironmentService.gpuName
     readonly property string gpuTemp: EnvironmentService.gpuTemp
     readonly property real gpuTempValue: EnvironmentService.gpuTempValue
     readonly property real gpuUsage: EnvironmentService.gpuUsage

@@ -131,7 +131,7 @@ Singleton {
             action: "settings",
             description: Translation.tr("Open Quickshell settings"),
             execute: () => {
-                Quickshell.execDetached(["qs", "-p", Quickshell.shellPath("settings.qml")]);
+                GlobalStates.settingsOpen = true;
             }
         },
         {

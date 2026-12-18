@@ -27,11 +27,15 @@ Singleton {
     property real cpuUsage: 0
     property var previousCpuStats
 
-    // CPU Package Temperature
+    // CPU Package Temperature (auto-discovered thermal zone)
     property string cpuTemp: "--"
     property real cpuTempValue: 0
+    property string cpuTempPath: ""
 
-    // GPU Telemetry (single shared poll across all screens)
+    // GPU Telemetry (NVIDIA optional with clean fallback when absent)
+    property bool gpuAvailable: false
+    property string gpuName: ""
+    property bool _gpuDisabled: false
     property string gpuTemp: "--"
     property real gpuTempValue: 0
     property real gpuUsage: 0
@@ -76,7 +80,8 @@ Singleton {
         onTriggered: {
             fileMeminfo.reload()
             fileStat.reload()
-            fileCpuTemp.reload()
+            if (root.cpuTempPath !== "")
+                fileCpuTemp.reload()
             fileNetDev.reload()
 
             const textMeminfo = fileMeminfo.text()
@@ -100,7 +105,7 @@ Singleton {
                 previousCpuStats = { total, idle }
             }
 
-            const rawCpuTemp = fileCpuTemp.text().trim()
+            const rawCpuTemp = root.cpuTempPath !== "" ? fileCpuTemp.text().trim() : ""
             if (rawCpuTemp && !isNaN(Number(rawCpuTemp))) {
                 const cVal = Number(rawCpuTemp) / 1000.0
                 cpuTempValue = cVal
@@ -139,7 +144,7 @@ Singleton {
             swapUsageHistory = [...swapUsageHistory, swapUsedPercentage].slice(-historyLength)
             cpuUsageHistory = [...cpuUsageHistory, cpuUsage].slice(-historyLength)
 
-            if (!gpuTelemetryProc.running) {
+            if (!root._gpuDisabled && !gpuTelemetryProc.running) {
                 gpuTelemetryProc.running = true
             }
 
@@ -148,30 +153,57 @@ Singleton {
     }
 
     Process {
+        id: discoverCpuTempProc
+        running: true
+        command: [
+            "bash", "-c",
+            "for z in /sys/class/thermal/thermal_zone*; do t=$(cat \"$z/type\" 2>/dev/null); case \"$t\" in x86_pkg_temp|Tctl|k10temp|coretemp) echo \"$z/temp\"; exit 0;; esac; done; for h in /sys/class/hwmon/hwmon*; do n=$(cat \"$h/name\" 2>/dev/null); case \"$n\" in coretemp|k10temp|zenpower) [ -r \"$h/temp1_input\" ] && echo \"$h/temp1_input\" && exit 0;; esac; done; [ -r /sys/class/thermal/thermal_zone0/temp ] && echo /sys/class/thermal/thermal_zone0/temp || true"
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const discovered = text.trim().split("\n")[0] || "";
+                if (discovered)
+                    root.cpuTempPath = discovered;
+            }
+        }
+    }
+
+    Process {
         id: gpuTelemetryProc
-        command: ["nvidia-smi", "--query-gpu=temperature.gpu,utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits"]
+        command: ["nvidia-smi", "--query-gpu=temperature.gpu,utilization.gpu,memory.used,memory.total,name", "--format=csv,noheader,nounits"]
         stdout: StdioCollector {
             id: gpuTelemetryStdout
             onStreamFinished: {
                 const line = (gpuTelemetryStdout.text ?? "").trim().split("\n")[0] || ""
-                const parts = line.split(",").map(s => Number(s.trim()))
-                if (parts.length >= 4 && parts.every(v => !isNaN(v))) {
-                    root.gpuTempValue = parts[0]
-                    root.gpuTemp = Math.round(parts[0]).toString()
-                    root.gpuUsage = Math.max(0, Math.min(1, parts[1] / 100.0))
-                    root.vramUsedMb = Math.max(0, parts[2])
-                    root.vramTotalMb = Math.max(1, parts[3])
-                    root.gpuTempHistory = [...root.gpuTempHistory, Math.max(0, Math.min(1, parts[0] / 105.0))].slice(-root.historyLength)
+                const rawParts = line.split(",")
+                const numParts = rawParts.slice(0, 4).map(s => Number(s.trim()))
+                if (rawParts.length >= 4 && numParts.every(v => !isNaN(v))) {
+                    root.gpuAvailable = true
+                    root.gpuName = (rawParts[4] ?? "NVIDIA").trim().replace(/^NVIDIA\s+/i, "")
+                    root.gpuTempValue = numParts[0]
+                    root.gpuTemp = Math.round(numParts[0]).toString()
+                    root.gpuUsage = Math.max(0, Math.min(1, numParts[1] / 100.0))
+                    root.vramUsedMb = Math.max(0, numParts[2])
+                    root.vramTotalMb = Math.max(1, numParts[3])
+                    root.gpuTempHistory = [...root.gpuTempHistory, Math.max(0, Math.min(1, numParts[0] / 105.0))].slice(-root.historyLength)
                     root.gpuUsageHistory = [...root.gpuUsageHistory, root.gpuUsage].slice(-root.historyLength)
                     root.vramUsageHistory = [...root.vramUsageHistory, root.vramUsagePercentage].slice(-root.historyLength)
                 }
+            }
+        }
+        onExited: (exitCode, exitStatus) => {
+            if (exitCode !== 0) {
+                root.gpuAvailable = false
+                root._gpuDisabled = true
+                root.gpuTemp = "--"
+                root.gpuName = ""
             }
         }
     }
 
     FileView { id: fileMeminfo; path: "/proc/meminfo" }
     FileView { id: fileStat; path: "/proc/stat" }
-    FileView { id: fileCpuTemp; path: "/sys/class/thermal/thermal_zone8/temp" }
+    FileView { id: fileCpuTemp; path: root.cpuTempPath }
     FileView { id: fileNetDev; path: "/proc/net/dev" }
 
     // ==========================================

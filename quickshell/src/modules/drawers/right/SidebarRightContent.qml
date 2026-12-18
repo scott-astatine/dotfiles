@@ -21,7 +21,6 @@ Item {
     property int sidebarWidth: Appearance.sizes.sidebarWidth
     property bool panelOpen: true
     property bool closing: false
-    property string settingsQmlPath: Quickshell.shellPath("settings.qml")
 
     property bool audioDialogOpen: false
     property bool audioDialogIsSink: true
@@ -267,7 +266,6 @@ Item {
                         SidebarHeader {
                             Layout.fillWidth: true
                             theme: theme
-                            settingsQmlPath: root.settingsQmlPath
                             cheatsheetOpen: root.cheatsheetOpen
                             onRequestClose: GlobalStates.sidebarRightOpen = false
                             onToggleCheatsheet: root.cheatsheetOpen = !root.cheatsheetOpen

@@ -19,8 +19,8 @@ MouseArea {
     property real animFill: percentage
     Behavior on animFill { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
 
-    implicitWidth: 48
-    implicitHeight: 20
+    implicitWidth: 38
+    implicitHeight: 16
     hoverEnabled: true
     cursorShape: Qt.PointingHandCursor
     scale: containsMouse ? 1.08 : 1.0
@@ -69,64 +69,71 @@ MouseArea {
             const h = height;
             ctx.clearRect(0, 0, w, h);
 
-            const termW = 3;
-            const bodyW = w - termW - 1;
-            const c = 3;
+            const termW = 2.5;
+            const bodyW = w - termW - 1.5;
             const off = 0.75;
+            const outerR = Math.min(4.5, (h - off * 2) * 0.34);
 
-            function bodyPath() {
+            function traceRoundedRect(rx, ry, rw, rh, rad) {
+                const rr = Math.max(0.5, Math.min(rad, Math.min(rw, rh) * 0.5));
                 ctx.beginPath();
-                ctx.moveTo(off + c, off);
-                ctx.lineTo(bodyW - c, off);
-                ctx.lineTo(bodyW, off + c);
-                ctx.lineTo(bodyW, h - off - c);
-                ctx.lineTo(bodyW - c, h - off);
-                ctx.lineTo(off + c, h - off);
-                ctx.lineTo(off, h - off - c);
-                ctx.lineTo(off, off + c);
+                ctx.moveTo(rx + rr, ry);
+                ctx.lineTo(rx + rw - rr, ry);
+                ctx.arcTo(rx + rw, ry, rx + rw, ry + rr, rr);
+                ctx.lineTo(rx + rw, ry + rh - rr);
+                ctx.arcTo(rx + rw, ry + rh, rx + rw - rr, ry + rh, rr);
+                ctx.lineTo(rx + rr, ry + rh);
+                ctx.arcTo(rx, ry + rh, rx, ry + rh - rr, rr);
+                ctx.lineTo(rx, ry + rr);
+                ctx.arcTo(rx, ry, rx + rr, ry, rr);
                 ctx.closePath();
             }
 
-            // Shell dark backing
+            // Rounded shell dark backing
             ctx.save();
-            bodyPath();
+            traceRoundedRect(off, off, bodyW - off, h - off * 2, outerR);
             ctx.fillStyle = ColorUtils.applyAlpha(Appearance.semantic.background, 0.84);
             ctx.fill();
             ctx.clip();
 
-            // Inner charge level bar
-            const pad = 2;
-            const maxFillW = Math.max(2, bodyW - pad * 2);
-            const fw = Math.max(2, maxFillW * batCanvas.frac);
-            ctx.fillStyle = ColorUtils.applyAlpha(batCanvas.fCol, 0.82);
-            ctx.fillRect(pad, pad, fw, h - pad * 2);
+            // Rounded inner charge level bar
+            const pad = 2.2;
+            const maxFillW = Math.max(3, (bodyW - off) - pad * 1.4);
+            const fw = Math.max(3, maxFillW * batCanvas.frac);
+            const fh = Math.max(2, h - pad * 2);
+            traceRoundedRect(pad, pad, fw, fh, Math.min(3.0, fh * 0.34));
+            ctx.fillStyle = ColorUtils.applyAlpha(batCanvas.fCol, 0.84);
+            ctx.fill();
 
             // Animated charging wave sweep across charge level
             if (batCanvas.chg && batCanvas.sweep > -0.1 && batCanvas.sweep < 1.2) {
                 const sx = pad + fw * batCanvas.sweep;
-                const g = ctx.createLinearGradient(sx - 18, 0, sx + 18, 0);
+                const g = ctx.createLinearGradient(sx - 16, 0, sx + 16, 0);
                 g.addColorStop(0.0, "transparent");
                 g.addColorStop(0.5, Qt.rgba(1.0, 1.0, 1.0, 0.85));
                 g.addColorStop(1.0, "transparent");
                 ctx.fillStyle = g;
-                ctx.fillRect(pad, pad, fw, h - pad * 2);
+                traceRoundedRect(pad, pad, fw, fh, Math.min(3.0, fh * 0.34));
+                ctx.fill();
             }
             ctx.restore();
 
-            // Crisp chamfered outer shell stroke
-            bodyPath();
+            // Crisp rounded outer shell stroke
+            traceRoundedRect(off, off, bodyW - off, h - off * 2, outerR);
             ctx.lineWidth = 1.1;
             ctx.strokeStyle = batCanvas.bCol;
             ctx.stroke();
 
-            // Positive terminal nub on right end
+            // Rounded positive terminal nub on right end
+            traceRoundedRect(bodyW + 0.6, h * 0.5 - 2.6, 2.0, 5.2, 1.0);
             ctx.fillStyle = batCanvas.bCol;
-            ctx.fillRect(bodyW + 0.5, h * 0.5 - 3, 2.2, 6);
+            ctx.fill();
         }
     }
 
     // Contrasting percentage readout centered directly on top of battery body
     Item {
+        visible: Config.options?.bar?.showBatteryPercentage ?? true
         anchors {
             left: parent.left
             top: parent.top
@@ -138,20 +145,20 @@ MouseArea {
         // Subtle dark text-halo behind digits for universal readability across empty & full levels
         StyledText {
             anchors.centerIn: parent
-            anchors.horizontalCenterOffset: 0.6
-            anchors.verticalCenterOffset: 0.6
+            anchors.horizontalCenterOffset: 0.5
+            anchors.verticalCenterOffset: 0.5
             text: root.isCharging ? `⚡${root.pctInt}` : `${root.pctInt}%`
             font.family: theme.monoFont
-            font.pixelSize: 12
-            font.weight: Font.Black
+            font.pixelSize: 9
+            font.weight: Font.Bold
             color: Qt.rgba(0, 0, 0, 0.88)
         }
         StyledText {
             anchors.centerIn: parent
             text: root.isCharging ? `⚡${root.pctInt}` : `${root.pctInt}%`
             font.family: theme.monoFont
-            font.pixelSize: 12
-            font.weight: Font.Black
+            font.pixelSize: 9
+            font.weight: Font.Bold
             color: "#ffffff"
         }
     }

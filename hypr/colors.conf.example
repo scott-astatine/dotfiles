@@ -1,0 +1,14 @@
+# Default Hyprland color tokens (overwritten automatically by Quickshell wallpaper theme sync)
+
+$background = rgba(0e0907ff)
+$surface = rgba(140e0dff)
+$surface_container = rgba(29211fff)
+$primary = rgba(d89b8eff)
+$secondary = rgba(c7a385ff)
+$tertiary = rgba(ce9db7ff)
+$on_surface = rgba(f0e7e5ff)
+$error_container = rgba(580e1eff)
+
+$primary_glow = rgba(d89b8ecc)
+$secondary_glow = rgba(c7a38580)
+$secondary_card = rgba(c7a38514)

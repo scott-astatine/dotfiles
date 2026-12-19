@@ -166,19 +166,22 @@ link_path() {
     printf 'Linked: %s -> %s\n' "$destination" "$source"
 }
 
+# Seed runtime-generated configs from templates on first install without overwriting existing files.
+if [[ ! -e "$DOTFILES_DIR/hypr/colors.conf" && -f "$DOTFILES_DIR/hypr/colors.conf.example" ]]; then
+    cp -- "$DOTFILES_DIR/hypr/colors.conf.example" "$DOTFILES_DIR/hypr/colors.conf"
+    printf 'Seeded %s/hypr/colors.conf from template.\n' "$DOTFILES_DIR"
+fi
+if [[ ! -e "$DOTFILES_DIR/quickshell/config.json" && -f "$DOTFILES_DIR/quickshell/config.json.example" ]]; then
+    cp -- "$DOTFILES_DIR/quickshell/config.json.example" "$DOTFILES_DIR/quickshell/config.json"
+    printf 'Seeded %s/quickshell/config.json from template.\n' "$DOTFILES_DIR"
+fi
+
 link_path "$DOTFILES_DIR/quickshell" "$HOME/.config/quickshell"
 link_path "$DOTFILES_DIR/hypr" "$HOME/.config/hypr"
 link_path "$DOTFILES_DIR/kitty/kitty.conf" "$HOME/.config/kitty/kitty.conf"
 link_path "$DOTFILES_DIR/fish/config.fish" "$HOME/.config/fish/config.fish"
-link_path "$DOTFILES_DIR/tmux/.tmux.conf" "$HOME/.tmux.conf"
-link_path "$DOTFILES_DIR/tmux/.tmux-manage" "$HOME/.tmux-manage"
 link_path "$DOTFILES_DIR/quickshell/src/scripts/wallpaper/setwallpaper.sh" "$HOME/.local/bin/setwall"
 link_path "$DOTFILES_DIR/quickshell/src/scripts/wallpaper/shufflewallpaper" "$HOME/.local/bin/shufflewallpaper"
-
-# Wallpaper color extraction writes to this file, so keep a user-owned copy instead of symlinking it.
-if [[ ! -e "$HOME/.tmux-colors.conf" ]]; then
-    cp -- "$DOTFILES_DIR/tmux/.tmux-colors.conf" "$HOME/.tmux-colors.conf"
-fi
 
 mkdir -p -- "$HOME/.cache"
 
@@ -203,6 +206,10 @@ if getent group i2c >/dev/null 2>&1 && ! id -nG "$USER" | grep -qw i2c; then
 fi
 
 printf '\nInstallation complete. Log out and choose the Hyprland session to start the desktop.\n'
+printf 'Note: tmux configs are not managed by this script. For a first install, link/copy them manually:\n'
+printf '  ln -s "%s/tmux/.tmux.conf" "$HOME/.tmux.conf"\n' "$DOTFILES_DIR"
+printf '  ln -s "%s/tmux/.tmux-manage" "$HOME/.tmux-manage"\n' "$DOTFILES_DIR"
+printf '  cp "%s/tmux/.tmux-colors.conf" "$HOME/.tmux-colors.conf"\n' "$DOTFILES_DIR"
 if [[ "${1:-}" != "--with-greetd" ]]; then
     printf 'Optional: run `sudo %s/greetd/install-greetd.sh` to replace SDDM with the Quickshell greetd login screen.\n' "$DOTFILES_DIR"
 fi

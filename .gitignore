@@ -2,3 +2,5 @@ __pycache__/
 *.py[cod]
 *$py.class
 quickshell/graphify-out/
+hypr/colors.conf
+quickshell/config.json

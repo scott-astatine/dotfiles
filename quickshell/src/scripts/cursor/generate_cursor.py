@@ -312,36 +312,52 @@ def _draw_flame_lick(draw: ImageDraw.ImageDraw, start: tuple[float, float],
     dx, dy = dx / mag, dy / mag
     px, py = -dy, dx
     sx, sy = start
-    # The centerline bends, then curls back slightly. Uneven widths keep each lick
-    # from reading like a repeated pennant or a single triangular exhaust plume.
+    # Build a smooth curved centerline and rounded belly instead of a straight
+    # pointed polygon. The slight asymmetric ripples make the licks feel wispy.
     points: list[tuple[float, float]] = []
-    widths = (0.10, 0.42, 0.68, 0.78, 0.70, 0.51, 0.27, 0.04, 0.0)
-    for i, scale in enumerate(widths):
-        t = i / (len(widths) - 1)
+    samples = 18
+    for i in range(samples):
+        t = i / (samples - 1)
+        scale = math.sin(math.pi * t) ** 0.72
+        scale *= 0.88 + 0.12 * math.sin(t * math.tau * 1.35 + bend * 0.15)
         along = length * t
-        side = bend * math.sin(math.pi * t) + width * 0.18 * math.sin(t * math.tau * 0.8)
+        side = bend * math.sin(math.pi * t) + width * 0.20 * math.sin(t * math.tau * 0.8)
         points.append((sx + dx * along + px * (side + width * scale),
                        sy + dy * along + py * (side + width * scale)))
-    for i in range(len(widths) - 1, -1, -1):
-        t = i / (len(widths) - 1)
+    for i in range(samples - 1, -1, -1):
+        t = i / (samples - 1)
+        scale = math.sin(math.pi * t) ** 0.72
+        scale *= 0.88 + 0.12 * math.sin(t * math.tau * 1.35 + bend * 0.15)
         along = length * t
-        side = bend * math.sin(math.pi * t) + width * 0.13 * math.sin(t * math.tau)
-        points.append((sx + dx * along + px * (side - width * widths[i]),
-                       sy + dy * along + py * (side - width * widths[i])))
+        side = bend * math.sin(math.pi * t) + width * 0.20 * math.sin(t * math.tau * 0.8)
+        points.append((sx + dx * along + px * (side - width * scale),
+                       sy + dy * along + py * (side - width * scale)))
     draw.polygon(points, fill=(*color, alpha))
 
 
 def _draw_gremlin_tail(draw: ImageDraw.ImageDraw, phase: float,
                        fire: tuple[int, int, int]) -> None:
-    """Whip the Gremlin's tail and wrap it in irregular, fur-like moving flames."""
-    # Several incommensurate sine waves make the tip snap and recoil without a
-    # discontinuity at the end of the 12-frame loop.
+    """Whip only the Gremlin tail tip and keep the flame localized there."""
     tau = phase * math.tau
-    tip_x = 230.0 + 15.0 * math.sin(tau) + 6.0 * math.sin(2.0 * tau + 0.6)
-    tip_y = 166.0 + 18.0 * math.sin(tau + 1.2) + 7.0 * math.sin(3.0 * tau - 0.3)
-    p0 = (169.0, 204.0)
-    p1 = (178.0 + 5.0 * math.sin(tau + 0.2), 236.0 + 4.0 * math.cos(tau * 2.0))
-    p2 = (tip_x - 15.0 + 7.0 * math.sin(tau - 0.4), tip_y + 31.0 + 6.0 * math.cos(tau + 0.8))
+
+    def whip(seed: float) -> float:
+        # A seeded mix of looped harmonics reads as irregular lash motion while
+        # returning smoothly to the same pose at the loop boundary.
+        return (0.46 * math.sin(tau + seed * 1.71)
+                + 0.27 * math.sin(2.0 * tau + seed * 3.13 + 0.8)
+                + 0.17 * math.sin(3.0 * tau + seed * 4.77 + 2.1)
+                + 0.10 * math.sin(5.0 * tau + seed * 6.19 + 1.4))
+
+    lash = whip(0.7)
+    recoil = whip(2.2)
+    snap = whip(4.1)
+    # The original curl and lower tail remain static. Only the final upswept
+    # section moves, pivoting from the original silhouette near the tail's end.
+    p0 = (210.0, 198.0)
+    tip_x = 220.0 + 14.0 * lash
+    tip_y = 160.0 + 15.0 * recoil
+    p1 = (212.0 + 2.0 * whip(1.4), 184.0 + 3.0 * whip(3.0))
+    p2 = (tip_x - 6.0 + 3.0 * snap, tip_y + 16.0 + 4.0 * whip(5.6))
     p3 = (tip_x, tip_y)
 
     def point(t: float) -> tuple[float, float]:
@@ -349,53 +365,36 @@ def _draw_gremlin_tail(draw: ImageDraw.ImageDraw, phase: float,
         return (u**3 * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t**3 * p3[0],
                 u**3 * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t**3 * p3[1])
 
-    path = [point(i / 28.0) for i in range(29)]
-    # Repaint the old thin tail silhouette with a visibly thicker, shaded animated
-    # body. Layered rounded strokes preserve a comic-ink edge at small cursor sizes.
-    draw.line(path, fill=(8, 9, 14, 255), width=15, joint="curve")
-    draw.line(path, fill=(38, 40, 48, 255), width=10, joint="curve")
+    path = [point(i / 20.0) for i in range(21)]
+    # Preserve the metal tail styling on this short animated segment; fire is
+    # painted only around its tip below.
+    draw.line(path, fill=(8, 9, 14, 255), width=14, joint="curve")
+    draw.line(path, fill=(38, 40, 48, 255), width=9, joint="curve")
     draw.line(path, fill=(111, 88, 72, 235), width=4, joint="curve")
     draw.line(path, fill=(*fire, 190), width=1, joint="curve")
 
-    # Flame tufts run along both edges, not only from the tail tip. Each has its
-    # own phase, curl and length so the outline flickers like fiery fur.
-    for side, tuft_positions in ((-1.0, (0.18, 0.47, 0.79)),
-                                 (1.0, (0.29, 0.63, 0.88))):
-        for index, t in enumerate(tuft_positions):
-            center = point(t)
-            before, after = point(max(0.0, t - 0.025)), point(min(1.0, t + 0.025))
-            tx, ty = after[0] - before[0], after[1] - before[1]
-            mag = max(1e-6, math.hypot(tx, ty))
-            tx, ty = tx / mag, ty / mag
-            nx, ny = -ty * side, tx * side
-            wave = math.sin(tau * 1.8 + index * 1.47 + side * 0.9)
-            root = (center[0] + nx * 4.2, center[1] + ny * 4.2)
-            # Alternating backward/sideward flow gives the silhouette several
-            # flickering tips around the curved tail rather than one flag shape.
-            fx, fy = -tx * (0.78 + 0.12 * wave) + nx * 0.56, -ty * (0.78 + 0.12 * wave) + ny * 0.56
-            length = 22.0 + 12.0 * (0.5 + 0.5 * wave)
-            _draw_flame_lick(draw, root, (fx, fy), length, 6.0 + wave * 2.0,
-                             4.0 * math.sin(tau + index), (194, 45, 12), 235)
-            _draw_flame_lick(draw, (root[0] - tx * 1.4, root[1] - ty * 1.4),
-                             (fx + 0.1 * tx, fy + 0.1 * ty), length * 0.72,
-                             3.0 + 0.5 * wave, 2.0 * wave, fire, 250)
-
-    # Three unequal crown tongues at the tip break up the silhouette in every
-    # direction. A smaller hot core follows the center lick.
-    tangent_a, tangent_b = point(0.94), point(0.99)
+    tangent_a, tangent_b = point(0.82), point(0.98)
     tx, ty = tangent_b[0] - tangent_a[0], tangent_b[1] - tangent_a[1]
     mag = max(1e-6, math.hypot(tx, ty))
     tx, ty = tx / mag, ty / mag
-    for offset, length, bend in ((-0.62, 27.0, -9.0), (0.0, 34.0, 2.5), (0.68, 25.0, 9.0)):
-        angle = offset + 0.08 * math.sin(tau * 2.0 + offset)
+    # Short, separate flame locks cluster around the moving tip, leaving the
+    # stable tail shaft clear. Their direction and length flicker independently.
+    for index, (offset, base_length, bend) in enumerate((
+            (-1.05, 21.0, -5.0), (-0.35, 25.0, -2.0),
+            (0.42, 23.0, 3.5), (1.10, 18.0, 6.0))):
+        flicker = (0.68 * math.sin(tau * (1.8 + index * 0.13) + index * 1.7)
+                   + 0.32 * math.sin(tau * 3.7 + index * 2.4))
+        angle = offset + 0.18 * flicker
         ca, sa = math.cos(angle), math.sin(angle)
         direction = (tx * ca - ty * sa, tx * sa + ty * ca)
-        _draw_flame_lick(draw, p3, direction, length * (0.88 + 0.12 * math.sin(tau + offset)),
-                         9.0 + 1.6 * math.sin(tau * 2.0 + offset), bend, (194, 45, 12), 240)
-        _draw_flame_lick(draw, (p3[0] - tx * 2.0, p3[1] - ty * 2.0), direction,
-                         length * 0.65, 5.0, bend * 0.45, fire, 250)
-    _draw_flame_lick(draw, (p3[0] - tx * 3.0, p3[1] - ty * 3.0), (tx, ty), 15.0,
-                     2.8, 0.0, (255, 225, 142), 245)
+        root = (p3[0] - tx * (2.5 + 1.2 * flicker), p3[1] - ty * (2.5 + 1.2 * flicker))
+        length = base_length * (0.78 + 0.22 * (0.5 + 0.5 * flicker))
+        _draw_flame_lick(draw, root, direction, length, 5.6 + flicker,
+                         bend + 2.0 * flicker, (194, 45, 12), 240)
+        _draw_flame_lick(draw, (root[0] - tx * 1.2, root[1] - ty * 1.2), direction,
+                         length * 0.66, 3.3, bend * 0.45, fire, 250)
+    _draw_flame_lick(draw, (p3[0] - tx * 4.0, p3[1] - ty * 4.0), (tx, ty),
+                     17.0 + 3.0 * snap, 2.6, 0.0, (255, 225, 142), 245)
 
 
 def _draw_orbit_trace(draw: ImageDraw.ImageDraw, style: str, phase: float,
@@ -424,14 +423,11 @@ def _animate_sprite_frame(img: Image.Image, style: str, shape: str, frame: int,
     """Add a fast, palette-aware moving highlight and suite-specific sprite effects."""
     base = img.convert("RGBA")
     if (style, shape) == ("gremlin", "left_ptr"):
-        # The original tail must be cleared before drawing its moving replacement;
-        # otherwise its static curl shows through as a second, stationary tail.
+        # Clear only the original upswept tip; keep the body's tail curl intact.
         tail_mask = Image.new("L", base.size, 0)
         tail_mask_draw = ImageDraw.Draw(tail_mask)
-        original_tail = [(171, 198), (177, 216), (185, 227), (195, 232),
-                         (204, 230), (210, 222), (212, 209), (210, 197),
-                         (214, 184), (223, 171), (237, 160)]
-        tail_mask_draw.line(original_tail, fill=255, width=17, joint="curve")
+        original_tip = [(207, 207), (210, 195), (214, 184), (222, 171), (237, 160)]
+        tail_mask_draw.line(original_tip, fill=255, width=15, joint="curve")
         pixels = np.asarray(base).copy()
         pixels[ np.asarray(tail_mask) > 0, 3] = 0
         base = Image.fromarray(pixels, mode="RGBA")

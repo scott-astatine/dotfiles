@@ -10,7 +10,11 @@ import Quickshell.Hyprland
 
 /**
  * In-Shell Cockpit Control Deck (`quickshell:settings`).
- * Replaces the standalone ApplicationWindow with an instant Vapor-animated frosted HUD.
+ * Stationary fullscreen transparent PanelWindow hosting a movable SettingsContent item:
+ *   - True per-shape frosted glass blur via Hyprland `layer_rule` `ignore_alpha`
+ *   - Zero-jitter, zero-feedback-loop dragging in fixed screen coordinates
+ *   - Click-through outside Settings (`mask: Region { item: content }`), never closes on outside click
+ *   - Escape closes Settings (or clears active filter text first)
  */
 Scope {
     id: root
@@ -85,15 +89,56 @@ Scope {
             exclusionMode: ExclusionMode.Ignore
             exclusiveZone: 0
             WlrLayershell.namespace: "quickshell:settings"
-            WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: root._dismissingState ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
+            WlrLayershell.layer: WlrLayer.Top
+            WlrLayershell.keyboardFocus: root._dismissingState ? WlrKeyboardFocus.None : WlrKeyboardFocus.OnDemand
             color: "transparent"
 
-            readonly property real screenW: screen?.width ?? 1920
-            readonly property real screenH: screen?.height ?? 1080
-            implicitWidth: Math.round(Math.min(screenW * 0.88, 1140))
-            implicitHeight: Math.round(Math.min(screenH * 0.86, 760))
+            anchors {
+                top: true
+                bottom: true
+                left: true
+                right: true
+            }
 
+            readonly property real screenW: width > 0 ? width : (screen?.width ?? 1920)
+            readonly property real screenH: height > 0 ? height : (screen?.height ?? 1080)
+            readonly property real panelW: Math.round(Math.min(screenW * 0.88, 1140))
+            readonly property real panelH: Math.round(Math.min(screenH * 0.86, 760))
+
+            property bool _posInitialized: false
+            property real posX: Math.round((screenW - panelW) * 0.5)
+            property real posY: Math.round((screenH - panelH) * 0.5)
+            property real _dragStartGX: 0
+            property real _dragStartGY: 0
+            property real _dragStartPosX: 0
+            property real _dragStartPosY: 0
+
+            onWidthChanged: {
+                if (!_posInitialized && width > 0 && height > 0) {
+                    posX = Math.round((width - panelW) * 0.5);
+                    posY = Math.round((height - panelH) * 0.5);
+                    _posInitialized = true;
+                }
+            }
+
+            function beginDrag(gx, gy) {
+                _posInitialized = true;
+                _dragStartGX = gx;
+                _dragStartGY = gy;
+                _dragStartPosX = posX;
+                _dragStartPosY = posY;
+            }
+
+            function updateDrag(gx, gy) {
+                const minX = -panelW + 180;
+                const maxX = screenW - 180;
+                const minY = 24;
+                const maxY = screenH - 120;
+                posX = Math.round(Math.max(minX, Math.min(maxX, _dragStartPosX + (gx - _dragStartGX))));
+                posY = Math.round(Math.max(minY, Math.min(maxY, _dragStartPosY + (gy - _dragStartGY))));
+            }
+
+            // Clicks outside Settings pass straight through to underlying apps
             mask: Region {
                 item: content
             }
@@ -103,36 +148,15 @@ Scope {
             function reopen() { content.reopen(); }
             function setTab(idx) { content.selectTab(idx); }
 
-            function syncFocusGrab() {
-                if (root._dismissingState) {
-                    GlobalFocusGrab.removeDismissable(panelWindow);
-                } else {
-                    GlobalFocusGrab.addDismissable(panelWindow);
-                }
-            }
-
-            Component.onCompleted: syncFocusGrab()
-            Component.onDestruction: GlobalFocusGrab.removeDismissable(panelWindow)
-
-            Connections {
-                target: root
-                function on_DismissingStateChanged() {
-                    panelWindow.syncFocusGrab();
-                }
-            }
-
-            Connections {
-                target: GlobalFocusGrab
-                function onDismissed() {
-                    if (!root._dismissingState)
-                        content.dismiss();
-                }
-            }
-
             SettingsContent {
                 id: content
-                anchors.fill: parent
+                x: panelWindow.posX
+                y: panelWindow.posY
+                width: panelWindow.panelW
+                height: panelWindow.panelH
 
+                onDragBegin: (gx, gy) => panelWindow.beginDrag(gx, gy)
+                onDragUpdate: (gx, gy) => panelWindow.updateDrag(gx, gy)
                 onLaunchToolRequested: tool => root._queuedTool = tool
                 onOpenStarted: root._dismissingState = false
                 onDismissStarted: root._dismissingState = true

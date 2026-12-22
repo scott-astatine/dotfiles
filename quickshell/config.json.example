@@ -1,22 +1,4 @@
 {
-  "ai": {
-    "extraModels": [
-      {
-        "api_format": "openai",
-        "description": "This is a custom model. Edit the config to add more! | Anyway, this is DeepSeek R1 Distill LLaMA 70B",
-        "endpoint": "https://openrouter.ai/api/v1/chat/completions",
-        "homepage": "https://openrouter.ai/deepseek/deepseek-r1-distill-llama-70b:free",
-        "icon": "spark-symbolic",
-        "key_get_link": "https://openrouter.ai/settings/keys",
-        "key_id": "openrouter",
-        "model": "deepseek/deepseek-r1-distill-llama-70b:free",
-        "name": "Custom: DS R1 Dstl. LLaMA 70B",
-        "requires_key": true
-      }
-    ],
-    "systemPrompt": "## Style\n- Use casual tone, don't be formal!\n- Always be brief and to the point, unless asked otherwise\n- Don't repeat the user's question\n\n## Context (ignore when irrelevant)\n- You are a helpful and inspiring sidebar assistant on a {DISTRO} Linux system\n- Desktop environment: {DE}\n- Current date & time: {DATETIME}\n- Focused app: {WINDOWCLASS}\n\n## Presentation\n- Use Markdown features in your response: \n  - **Bold** text to **highlight keywords** in your response\n  - **Split long information into small sections** with h2 headers and a relevant emoji at the start of it (for example `## 🐧 Linux`). Bullet points are preferred over long paragraphs, unless you're offering writing support or instructed otherwise by the user.\n- Asked to compare different options? You should firstly use a table to compare the main aspects, then elaborate or include relevant comments from online forums *after* the table. Make sure to provide a final recommendation for the user's use case!\n- Use LaTeX formatting for mathematical and scientific notations whenever appropriate. Enclose all LaTeX '$$' delimiters. NEVER generate LaTeX code in a latex block unless the user explicitly asks for it. DO NOT use LaTeX for regular documents (resumes, letters, essays, CVs, etc.).\n\n",
-    "tool": "functions"
-  },
   "appearance": {
     "cursor": {
       "size": 48,
@@ -198,9 +180,6 @@
     "low": 20,
     "suspend": 3
   },
-  "calendar": {
-    "locale": "en-GB"
-  },
   "cheatsheet": {
     "fontSize": {
       "comment": 12,
@@ -218,19 +197,6 @@
   },
   "crosshair": {
     "code": "0;P;d;1;0l;10;0o;2;1b;0"
-  },
-  "dock": {
-    "enable": false,
-    "height": 60,
-    "hoverRegionHeight": 2,
-    "hoverToReveal": true,
-    "ignoredAppRegexes": [],
-    "monochromeIcons": true,
-    "pinnedApps": [
-      "org.kde.dolphin",
-      "kitty"
-    ],
-    "pinnedOnStartup": false
   },
   "fileExplorer": {
     "defaultPath": "",
@@ -261,13 +227,6 @@
       "targetLanguage": "auto"
     },
     "ui": "auto"
-  },
-  "launcher": {
-    "pinnedApps": [
-      "org.kde.dolphin",
-      "kitty",
-      "cmake-gui"
-    ]
   },
   "light": {
     "night": {
@@ -329,10 +288,6 @@
     "orderRightLeft": false,
     "rows": 2,
     "scale": 0.18
-  },
-  "panelFamily": "default",
-  "policies": {
-    "ai": 1
   },
   "regionSelector": {
     "annotation": {

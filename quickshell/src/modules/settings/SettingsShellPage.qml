@@ -47,6 +47,22 @@ Flickable {
                 onPicked: val => Config.options.bar.cornerStyle = val
             }
 
+            SettingsHudPrimitives.HudSliderRow {
+                theme: root.theme
+                label: Translation.tr("Top bar height (including trapezoid)")
+                from: 36; to: 72; stepSize: 1; suffix: " px"
+                value: Config.options?.bar?.height ?? 49
+                onMoved: v => Config.options.bar.height = Math.round(v)
+            }
+
+            SettingsHudPrimitives.HudSliderRow {
+                theme: root.theme
+                label: Translation.tr("Center trapezoid dip")
+                from: 0; to: 24; stepSize: 1; suffix: " px"
+                value: Config.options?.bar?.notchDepth ?? 9
+                onMoved: v => Config.options.bar.notchDepth = Math.round(v)
+            }
+
             SettingsHudPrimitives.HudToggleRow {
                 theme: root.theme
                 label: Translation.tr("Show battery percentage")
@@ -100,56 +116,7 @@ Flickable {
             }
         }
 
-        // 2. Dock
-        SettingsHudPrimitives.HudSectionCard {
-            theme: root.theme
-            title: Translation.tr("Bottom Dock")
-            icon: "dock_to_bottom"
-            visible: root.matches("dock floating pinned autohide hover tint height")
-
-            SettingsHudPrimitives.HudToggleRow {
-                theme: root.theme
-                label: Translation.tr("Enable dock")
-                checked: Config.options?.dock?.enable ?? false
-                onToggled: v => Config.options.dock.enable = v
-            }
-
-            SettingsHudPrimitives.HudToggleRow {
-                theme: root.theme
-                visible: Config.options?.dock?.enable ?? false
-                label: Translation.tr("Pinned on startup")
-                description: Translation.tr("Keep dock visible continuously instead of floating on hover")
-                checked: Config.options?.dock?.pinnedOnStartup ?? false
-                onToggled: v => Config.options.dock.pinnedOnStartup = v
-            }
-
-            SettingsHudPrimitives.HudToggleRow {
-                theme: root.theme
-                visible: Config.options?.dock?.enable ?? false
-                label: Translation.tr("Hover to reveal")
-                checked: Config.options?.dock?.hoverToReveal ?? true
-                onToggled: v => Config.options.dock.hoverToReveal = v
-            }
-
-            SettingsHudPrimitives.HudToggleRow {
-                theme: root.theme
-                visible: Config.options?.dock?.enable ?? false
-                label: Translation.tr("Tint app icons")
-                checked: Config.options?.dock?.monochromeIcons ?? false
-                onToggled: v => Config.options.dock.monochromeIcons = v
-            }
-
-            SettingsHudPrimitives.HudSliderRow {
-                theme: root.theme
-                visible: Config.options?.dock?.enable ?? false
-                label: Translation.tr("Dock height")
-                from: 42; to: 88; stepSize: 2; suffix: " px"
-                value: Config.options?.dock?.height ?? 56
-                onMoved: v => Config.options.dock.height = v
-            }
-        }
-
-        // 3. Cockpit Launcher, Lockscreen & Notifications
+        // 2. Cockpit Launcher, Lockscreen & Notifications
         SettingsHudPrimitives.HudSectionCard {
             theme: root.theme
             title: Translation.tr("Launcher, Lockscreen & Notifications")

@@ -1,16 +1,24 @@
 #!/usr/bin/env python3
-"""Dynamic theme-synced Avionics Cockpit HUD cursor generator for Hyprland (Hyprcursor + Xcursor).
+"""Dynamic wallpaper-synced illustrated cursor engine for Hyprland (Hyprcursor + Xcursor).
 
-Reads the active Quickshell palette from theme_state.json / colors.json, renders
-scalable SVG cursors + 12-frame animated radar spinners for `progress` and `wait`,
-compiles native Hyprcursor `.hlc` shapes via `hyprcursor-util`, writes matching
-multi-size Xcursor binaries for XWayland/GTK/Electron apps, and triggers live
-`hyprctl setcursor` hot-reload when running under Hyprland.
+Uses 32 custom-illustrated 256x256 RGBA cursor assets bundled in `quickshell/assets/cursors/`
+across 4 badass suites (NO hearts!):
+  - valkyrie : VALKYRIE APEX   (faceted stealth fighter, rail-caliper, orbital radar, mecha pincers)
+  - reaper   : ONI REAPER      (curved runic cyber-katana, halo kunai, shuriken, oni gauntlets)
+  - gremlin  : GREMLIN GLITCH  (horned grinning imp, demon hand, pitchfork, fiery grin vortex, skull)
+  - nitro    : NITRO FURY      (rocket dart, sparking plug, exhaust muffler, flaming turbocharger, wrenches)
+
+Recolors glowing saturated accents dynamically to the active Quickshell wallpaper palette
+while preserving dark metallic/obsidian shading and pure white hot-spot highlights.
+Compiles native Hyprcursor `.hlc` packs (64px + 128px PNGs) and Xcursor binaries (24, 32, 48px).
+All 15 cursor roles receive 12 pre-rendered animation frames (20 FPS), with suite-specific fire,
+eye, orbit, exhaust, and blade effects; Settings gets matching animated preview tiles.
 """
 
 from __future__ import annotations
 
 import argparse
+import colorsys
 import io
 import json
 import math
@@ -20,23 +28,40 @@ import struct
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Iterable
 
-from PIL import Image
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+ASSETS_DIR = SCRIPT_DIR.parents[2] / "assets" / "cursors"
+HOTSPOTS_FILE = ASSETS_DIR / "hotspots.json"
 
 STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "quickshell/user/generated"
 THEME_STATE_PATH = STATE_DIR / "theme_state.json"
 COLORS_JSON_PATH = STATE_DIR / "colors.json"
+PREVIEW_DIR = STATE_DIR / "cursor_previews"
 CONFIG_FILE = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "quickshell/config.json"
 
+CONFIG_HOME = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
 DATA_HOME = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
 THEME_NAME = "Cockpit-HUD"
 TARGET_ICON_DIR = DATA_HOME / "icons" / THEME_NAME
 LEGACY_ICON_LINK = Path.home() / ".icons" / THEME_NAME
+
+HYPR_SIZES = (64, 128)
 XCURSOR_SIZES = (24, 32, 48)
 ANIM_FRAME_COUNT = 12
-ANIM_DELAY_MS = 75
+ANIM_DELAY_MS = 50
+
+VALID_STYLES = ("valkyrie", "reaper", "gremlin", "nitro")
+LEGACY_STYLE_MAP = {
+    "cockpit": "valkyrie",
+    "katana": "reaper",
+    "demon": "gremlin",
+    "cheeky": "nitro",
+}
+HERO_SHAPES = ("left_ptr", "pointer", "text", "wait", "crosshair", "grab", "grabbing", "not-allowed")
 
 
 def _hex_to_rgb(h: str) -> tuple[int, int, int]:
@@ -62,13 +87,17 @@ def _mix_hex(a: str, b: str, t: float) -> str:
     ))
 
 
+def _normalize_style(raw: str | None) -> str:
+    s = (raw or "valkyrie").strip().lower()
+    s = LEGACY_STYLE_MAP.get(s, s)
+    return s if s in VALID_STYLES else "valkyrie"
+
+
 def load_palette() -> dict[str, str]:
-    """Load semantic palette colors cleanly with vibrant neon edge contrast."""
     primary = "#e88d40"
     secondary = "#7cc4fa"
     tertiary = "#f4b978"
     bg = "#0c0f15"
-    fg = "#ffffff"
 
     if THEME_STATE_PATH.is_file():
         try:
@@ -93,301 +122,610 @@ def load_palette() -> dict[str, str]:
             pass
 
     return {
-        "primary": _mix_hex(primary, "#ffffff", 0.16),
-        "primary_bright": _mix_hex(primary, "#ffffff", 0.48),
-        "secondary": _mix_hex(secondary, "#ffffff", 0.22),
-        "tertiary": _mix_hex(tertiary, "#ffffff", 0.28),
-        "core": _mix_hex("#0a0c12", bg, 0.35),
-        "halo": "#050609",
-        "fg": fg,
+        "primary": _mix_hex(primary, "#ffffff", 0.14),
+        "primary_bright": _mix_hex(primary, "#ffffff", 0.44),
+        "secondary": _mix_hex(secondary, "#ffffff", 0.18),
+        "tertiary": _mix_hex(tertiary, "#ffffff", 0.24),
+        "core": _mix_hex("#10141c", bg, 0.30),
+        "metal_hi": "#4d5666",
+        "metal_lo": "#171b24",
+        "halo": "#05070b",
+        "fg": "#ffffff",
     }
 
 
-def _svg_wrap(body: str) -> str:
-    return (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">\n'
-        f"{body}\n"
-        "</svg>\n"
-    )
+def _rgb_to_hsv_np(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Vectorized RGB [0..1] -> HSV [0..1]."""
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    maxc = np.maximum(np.maximum(r, g), b)
+    minc = np.minimum(np.minimum(r, g), b)
+    v = maxc
+    delta = maxc - minc
+    s = np.where(maxc > 1e-6, delta / np.maximum(maxc, 1e-6), 0.0)
+    h = np.zeros_like(maxc)
+    nz = delta > 1e-6
+    inv = np.where(nz, 1.0 / np.maximum(delta, 1e-6), 0.0)
+    rm = nz & (maxc == r)
+    gm = nz & (maxc == g) & ~rm
+    bm = nz & ~rm & ~gm
+    h = np.where(rm, ((g - b) * inv) % 6.0, h)
+    h = np.where(gm, ((b - r) * inv) + 2.0, h)
+    h = np.where(bm, ((r - g) * inv) + 4.0, h)
+    h = (h / 6.0) % 1.0
+    return h, s, v
 
 
-def _arc_path(cx: float, cy: float, r: float, start_deg: float, sweep_deg: float) -> str:
-    a0 = math.radians(start_deg)
-    a1 = math.radians(start_deg + sweep_deg)
-    x0, y0 = cx + r * math.cos(a0), cy + r * math.sin(a0)
-    x1, y1 = cx + r * math.cos(a1), cy + r * math.sin(a1)
-    large = 1 if abs(sweep_deg) > 180 else 0
-    sweep = 1 if sweep_deg >= 0 else 0
-    return f"M {x0:.2f},{y0:.2f} A {r:.2f},{r:.2f} 0 {large},{sweep} {x1:.2f},{y1:.2f}"
+def _hsv_to_rgb_np(h: np.ndarray, s: np.ndarray, v: np.ndarray) -> np.ndarray:
+    """Vectorized HSV [0..1] -> RGB [0..1]."""
+    h6 = (h % 1.0) * 6.0
+    i = np.floor(h6).astype(np.int32) % 6
+    f = h6 - np.floor(h6)
+    p = v * (1.0 - s)
+    q = v * (1.0 - s * f)
+    t = v * (1.0 - s * (1.0 - f))
+    out = np.zeros((*h.shape, 3), dtype=np.float32)
+    masks = [i == k for k in range(6)]
+    out[masks[0]] = np.stack([v[masks[0]], t[masks[0]], p[masks[0]]], axis=-1)
+    out[masks[1]] = np.stack([q[masks[1]], v[masks[1]], p[masks[1]]], axis=-1)
+    out[masks[2]] = np.stack([p[masks[2]], v[masks[2]], t[masks[2]]], axis=-1)
+    out[masks[3]] = np.stack([p[masks[3]], q[masks[3]], v[masks[3]]], axis=-1)
+    out[masks[4]] = np.stack([t[masks[4]], p[masks[4]], v[masks[4]]], axis=-1)
+    out[masks[5]] = np.stack([v[masks[5]], p[masks[5]], q[masks[5]]], axis=-1)
+    return out
 
 
-def svg_default(c: dict[str, str], scale_tail: float = 1.0) -> str:
-    # Stealth chamfered delta pointer + detached trailing secondary micro-chevron
-    body = f"""
-  <g stroke-linejoin="round" stroke-linecap="round">
-    <polygon points="8,7 51,24 35,30 29,36 22,53" fill="{c['halo']}" stroke="{c['halo']}" stroke-width="5.2" opacity="0.92"/>
-    <polygon points="8,7 51,24 35,30 29,36 22,53" fill="{c['core']}" fill-opacity="0.94" stroke="{c['primary']}" stroke-width="2.4"/>
-    <line x1="11" y1="10" x2="32" y2="31" stroke="{c['primary_bright']}" stroke-width="1.3" opacity="0.75"/>
-    <circle cx="10.5" cy="9.5" r="1.7" fill="{c['fg']}"/>
-    <polygon points="37,37 49,41 43,43.5 41,49.5" fill="{c['halo']}" stroke="{c['halo']}" stroke-width="3.2" opacity="0.85"/>
-    <polygon points="37,37 49,41 43,43.5 41,49.5" fill="{c['secondary']}" fill-opacity="0.92" stroke="{c['primary_bright']}" stroke-width="1.1"/>
-  </g>"""
-    return _svg_wrap(body)
+def tint_sprite_to_palette(img: Image.Image, colors: dict[str, str], is_dual_accent: bool = False) -> Image.Image:
+    """Shift saturated neon accent pixels to the active wallpaper palette while keeping chrome/obsidian crisp."""
+    arr = np.asarray(img.convert("RGBA"), dtype=np.float32) / 255.0
+    rgb = arr[..., :3]
+    alpha = arr[..., 3]
+
+    pr, pg, pb = [c / 255.0 for c in _hex_to_rgb(colors["primary"])]
+    sr, sg, sb = [c / 255.0 for c in _hex_to_rgb(colors["secondary"])]
+    ph, ps, _ = colorsys.rgb_to_hsv(pr, pg, pb)
+    sh, ss, _ = colorsys.rgb_to_hsv(sr, sg, sb)
+
+    h, s, v = _rgb_to_hsv_np(rgb)
+
+    # Preserve monochrome gunmetal/obsidian/chrome pixels (s < 0.24) and incandescent white cores
+    accent_weight = np.clip((s - 0.22) / 0.28, 0.0, 1.0)
+    # Also gently protect pure dark outlines
+    accent_weight *= np.clip((v - 0.10) / 0.16, 0.0, 1.0)
+    # If wallpaper palette is desaturated/monochrome, keep subtle crisp tint rather than turning everything grey
+    target_ps = max(0.32, min(0.95, ps))
+    target_ss = max(0.28, min(0.92, ss))
+
+    if is_dual_accent:
+        # Map cool cyan/blue band (h in [0.42, 0.72]) -> secondary, warm orange/red band -> primary
+        is_cool = np.clip(1.0 - np.abs(((h - 0.56 + 0.5) % 1.0) - 0.5) / 0.17, 0.0, 1.0)
+        # Circular blend between primary and secondary hues
+        new_h = np.where(is_cool > 0.5, sh, ph)
+        new_s = np.where(is_cool > 0.5, np.maximum(s * 0.72, target_ss * 0.90), np.maximum(s * 0.78, target_ps * 0.95))
+    else:
+        new_h = np.full_like(h, ph)
+        # Preserve saturation variance so glowing cores feel vibrant
+        new_s = np.clip(np.maximum(s * 0.65, target_ps * 0.92) * np.clip(s / 0.55, 0.55, 1.0), 0.0, 1.0)
+
+    # Keep luminance punchy while shifting hue
+    recolored = _hsv_to_rgb_np(new_h, new_s, v)
+    blended = rgb * (1.0 - accent_weight[..., None]) + recolored * accent_weight[..., None]
+    out = np.dstack([np.clip(blended, 0.0, 1.0), alpha])
+    return Image.fromarray(np.round(out * 255.0).astype(np.uint8), mode="RGBA")
 
 
-def svg_pointer(c: dict[str, str]) -> str:
-    # Lock-on HUD targeting chevron pointing top-left + framing diamond lock brackets
-    body = f"""
-  <g stroke-linejoin="round" stroke-linecap="round">
-    <polygon points="10,8 42,20 29,26 24,39" fill="{c['halo']}" stroke="{c['halo']}" stroke-width="4.8" opacity="0.92"/>
-    <path d="M 33,31 L 41,25 L 49,33 L 41,41 Z M 30,24 L 27,27 M 52,24 L 55,27 M 30,42 L 27,39 M 52,42 L 55,39" fill="none" stroke="{c['halo']}" stroke-width="4.2" opacity="0.90"/>
-    <polygon points="10,8 42,20 29,26 24,39" fill="{c['core']}" fill-opacity="0.94" stroke="{c['primary_bright']}" stroke-width="2.4"/>
-    <circle cx="12" cy="10" r="1.8" fill="{c['fg']}"/>
-    <path d="M 33,31 L 41,25 L 49,33 L 41,41 Z" fill="{c['core']}" fill-opacity="0.86" stroke="{c['secondary']}" stroke-width="2.2"/>
-    <path d="M 30,24 L 27,27 M 52,24 L 55,27 M 30,42 L 27,39 M 52,42 L 55,39" stroke="{c['primary']}" stroke-width="2.0"/>
-    <circle cx="41" cy="33" r="2.6" fill="{c['tertiary']}"/>
-  </g>"""
-    return _svg_wrap(body)
+def _load_hotspots() -> dict[str, dict[str, list[float]]]:
+    if HOTSPOTS_FILE.is_file():
+        try:
+            return json.loads(HOTSPOTS_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {}
 
 
-def svg_text(c: dict[str, str]) -> str:
-    # Laser caliper I-beam with chamfered top/bottom brackets
-    body = f"""
-  <g stroke-linecap="round" stroke-linejoin="round" fill="none">
-    <path d="M 21,11 L 25,14 L 39,14 L 43,11 M 21,53 L 25,50 L 39,50 L 43,53 M 32,14 L 32,50 M 26,32 L 38,32" stroke="{c['halo']}" stroke-width="5.2" opacity="0.92"/>
-    <path d="M 21,11 L 25,14 L 39,14 L 43,11 M 21,53 L 25,50 L 39,50 L 43,53" stroke="{c['secondary']}" stroke-width="2.4"/>
-    <line x1="32" y1="14" x2="32" y2="50" stroke="{c['primary_bright']}" stroke-width="2.3"/>
-    <line x1="26" y1="32" x2="38" y2="32" stroke="{c['primary']}" stroke-width="1.8"/>
-    <circle cx="32" cy="32" r="2.0" fill="{c['fg']}"/>
-  </g>"""
-    return _svg_wrap(body)
+def _load_suite_sprites(style: str, colors: dict[str, str], sync_colors: bool) -> tuple[dict[str, Image.Image], dict[str, list[float]]]:
+    sdir = ASSETS_DIR / style
+    all_hs = _load_hotspots()
+    suite_hs = dict(all_hs.get(style, {}))
+    sprites: dict[str, Image.Image] = {}
+    dual = (style == "nitro")
+
+    for sh in HERO_SHAPES:
+        p = sdir / f"{sh}.png"
+        im = Image.open(p).convert("RGBA")
+        if sync_colors:
+            im = tint_sprite_to_palette(im, colors, is_dual_accent=dual)
+        sprites[sh] = im
+        if sh not in suite_hs:
+            suite_hs[sh] = [0.08, 0.06] if sh in ("left_ptr", "pointer") else [0.50, 0.50]
+
+    return sprites, suite_hs
 
 
-def svg_crosshair(c: dict[str, str]) -> str:
-    body = f"""
-  <g stroke-linecap="round" fill="none">
-    <circle cx="32" cy="32" r="16" stroke="{c['halo']}" stroke-width="4.4" opacity="0.88"/>
-    <path d="M 32,8 L 32,24 M 32,40 L 32,56 M 8,32 L 24,32 M 40,32 L 56,32" stroke="{c['halo']}" stroke-width="5.0" opacity="0.9"/>
-    <circle cx="32" cy="32" r="16" stroke="{c['secondary']}" stroke-width="1.8" stroke-dasharray="8 6"/>
-    <path d="M 32,8 L 32,24 M 32,40 L 32,56 M 8,32 L 24,32 M 40,32 L 56,32" stroke="{c['primary_bright']}" stroke-width="2.3"/>
-    <circle cx="32" cy="32" r="2.2" fill="{c['fg']}"/>
-  </g>"""
-    return _svg_wrap(body)
+def _make_progress_frames(base_ptr: Image.Image, wait_img: Image.Image, n: int) -> list[Image.Image]:
+    """Composite default arrow (top-left) + rotating mini wait spinner (bottom-right)."""
+    size = 256
+    ptr_sz = 188
+    spin_sz = 114
+    ptr_small = base_ptr.resize((ptr_sz, ptr_sz), Image.Resampling.LANCZOS)
+    wait_small = wait_img.resize((spin_sz, spin_sz), Image.Resampling.LANCZOS)
+    frames: list[Image.Image] = []
+    for i in range(n):
+        canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+        canvas.alpha_composite(ptr_small, (0, 0))
+        ang = -(360.0 / n) * i
+        rot = wait_small.rotate(ang, resample=Image.Resampling.BICUBIC, expand=False)
+        canvas.alpha_composite(rot, (size - spin_sz - 6, size - spin_sz - 6))
+        frames.append(canvas)
+    return frames
 
 
-def svg_progress_frame(c: dict[str, str], frame_idx: int, total_frames: int) -> str:
-    ang = (360.0 / total_frames) * frame_idx
-    ang2 = -ang * 1.0
-    cx, cy = 43.0, 44.0
-    arc1 = _arc_path(cx, cy, 12.5, ang, 115)
-    arc2 = _arc_path(cx, cy, 12.5, ang + 180, 115)
-    arc3 = _arc_path(cx, cy, 7.2, ang2, 140)
-    body = f"""
-  <g stroke-linejoin="round" stroke-linecap="round">
-    <polygon points="8,7 44,21 30,26 25,31 19,46" fill="{c['halo']}" stroke="{c['halo']}" stroke-width="4.6" opacity="0.92"/>
-    <polygon points="8,7 44,21 30,26 25,31 19,46" fill="{c['core']}" fill-opacity="0.94" stroke="{c['primary']}" stroke-width="2.3"/>
-    <circle cx="10" cy="9" r="1.6" fill="{c['fg']}"/>
-    <circle cx="{cx}" cy="{cy}" r="14.5" fill="{c['core']}" fill-opacity="0.72" stroke="{c['halo']}" stroke-width="2.4"/>
-    <path d="{arc1}" fill="none" stroke="{c['primary_bright']}" stroke-width="2.5"/>
-    <path d="{arc2}" fill="none" stroke="{c['primary_bright']}" stroke-width="2.5"/>
-    <path d="{arc3}" fill="none" stroke="{c['secondary']}" stroke-width="2.0"/>
-    <circle cx="{cx}" cy="{cy}" r="2.2" fill="{c['tertiary']}"/>
-  </g>"""
-    return _svg_wrap(body)
+def _make_wait_frames(wait_img: Image.Image, n: int) -> list[Image.Image]:
+    """Smooth 12-frame bicubic rotation of the illustrated spinner."""
+    frames: list[Image.Image] = []
+    for i in range(n):
+        ang = -(360.0 / n) * i
+        rot = wait_img.rotate(ang, resample=Image.Resampling.BICUBIC, expand=False)
+        frames.append(rot)
+    return frames
 
 
-def svg_wait_frame(c: dict[str, str], frame_idx: int, total_frames: int) -> str:
-    ang = (360.0 / total_frames) * frame_idx
-    ang2 = -ang
-    cx, cy = 32.0, 32.0
-    arc_o1 = _arc_path(cx, cy, 20.0, ang, 105)
-    arc_o2 = _arc_path(cx, cy, 20.0, ang + 180, 105)
-    arc_i1 = _arc_path(cx, cy, 12.5, ang2, 125)
-    arc_i2 = _arc_path(cx, cy, 12.5, ang2 + 180, 125)
-    pulse_r = 3.2 + 1.1 * math.sin(2.0 * math.pi * frame_idx / total_frames)
-    body = f"""
-  <g stroke-linecap="round" fill="none">
-    <circle cx="{cx}" cy="{cy}" r="22" fill="{c['core']}" fill-opacity="0.76" stroke="{c['halo']}" stroke-width="3.2"/>
-    <path d="{arc_o1}" stroke="{c['primary_bright']}" stroke-width="3.0"/>
-    <path d="{arc_o2}" stroke="{c['primary_bright']}" stroke-width="3.0"/>
-    <path d="{arc_i1}" stroke="{c['secondary']}" stroke-width="2.4"/>
-    <path d="{arc_i2}" stroke="{c['secondary']}" stroke-width="2.4"/>
-    <circle cx="{cx}" cy="{cy}" r="{pulse_r:.2f}" fill="{c['tertiary']}"/>
-  </g>"""
-    return _svg_wrap(body)
+def _draw_flame(draw: ImageDraw.ImageDraw, x: float, y: float, direction: tuple[float, float],
+                phase: float, length: float, color: tuple[int, int, int]) -> None:
+    """Draw a compact flickering exhaust lick from a cursor sprite anchor."""
+    dx, dy = direction
+    mag = max(1e-6, math.hypot(dx, dy))
+    dx, dy = dx / mag, dy / mag
+    px, py = -dy, dx
+    flicker = 0.80 + 0.20 * math.sin(phase * math.tau * 2.0)
+    sway = math.sin(phase * math.tau + 0.7) * length * 0.10
+    bx, by = x + px * sway, y + py * sway
+    tip_x, tip_y = bx + dx * length * flicker, by + dy * length * flicker
+    mid_x, mid_y = bx + dx * length * 0.54, by + dy * length * 0.54
+    width = length * (0.22 + 0.025 * math.sin(phase * math.tau * 3.0))
+    draw.polygon([
+        (bx - px * width, by - py * width),
+        (bx + px * width, by + py * width),
+        (mid_x + px * width * 0.45, mid_y + py * width * 0.45),
+        (tip_x, tip_y),
+        (mid_x - px * width * 0.45, mid_y - py * width * 0.45),
+    ], fill=(*color, 235))
+    inner_len = length * (0.55 + 0.12 * math.sin(phase * math.tau + 1.1))
+    inner_w = width * 0.48
+    inner_tip = (bx + dx * inner_len, by + dy * inner_len)
+    draw.polygon([
+        (bx - px * inner_w, by - py * inner_w),
+        (bx + px * inner_w, by + py * inner_w),
+        (bx + dx * inner_len * 0.55 + px * inner_w * 0.4,
+         by + dy * inner_len * 0.55 + py * inner_w * 0.4),
+        inner_tip,
+        (bx + dx * inner_len * 0.55 - px * inner_w * 0.4,
+         by + dy * inner_len * 0.55 - py * inner_w * 0.4),
+    ], fill=(255, 178, 45, 245))
 
 
-def svg_fleur(c: dict[str, str]) -> str:
-    body = f"""
-  <g stroke-linejoin="round" stroke-linecap="round">
-    <path d="M 32,7 L 39,17 L 35,17 L 35,29 L 47,29 L 47,25 L 57,32 L 47,39 L 47,35 L 35,35 L 35,47 L 39,47 L 32,57 L 25,47 L 29,47 L 29,35 L 17,35 L 17,39 L 7,32 L 17,25 L 17,29 L 29,29 L 29,17 L 25,17 Z"
-          fill="{c['halo']}" stroke="{c['halo']}" stroke-width="4.5" opacity="0.92"/>
-    <path d="M 32,7 L 39,17 L 35,17 L 35,29 L 47,29 L 47,25 L 57,32 L 47,39 L 47,35 L 35,35 L 35,47 L 39,47 L 32,57 L 25,47 L 29,47 L 29,35 L 17,35 L 17,39 L 7,32 L 17,25 L 17,29 L 29,29 L 29,17 L 25,17 Z"
-          fill="{c['core']}" fill-opacity="0.94" stroke="{c['primary_bright']}" stroke-width="2.1"/>
-    <rect x="29" y="29" width="6" height="6" rx="1.5" fill="{c['secondary']}"/>
-  </g>"""
-    return _svg_wrap(body)
+def _draw_flame_lick(draw: ImageDraw.ImageDraw, start: tuple[float, float],
+                     direction: tuple[float, float], length: float, width: float,
+                     bend: float, color: tuple[int, int, int], alpha: int) -> None:
+    """Draw one curved, tapered tongue with a rounded belly and an offset tip."""
+    dx, dy = direction
+    mag = max(1e-6, math.hypot(dx, dy))
+    dx, dy = dx / mag, dy / mag
+    px, py = -dy, dx
+    sx, sy = start
+    # The centerline bends, then curls back slightly. Uneven widths keep each lick
+    # from reading like a repeated pennant or a single triangular exhaust plume.
+    points: list[tuple[float, float]] = []
+    widths = (0.10, 0.42, 0.68, 0.78, 0.70, 0.51, 0.27, 0.04, 0.0)
+    for i, scale in enumerate(widths):
+        t = i / (len(widths) - 1)
+        along = length * t
+        side = bend * math.sin(math.pi * t) + width * 0.18 * math.sin(t * math.tau * 0.8)
+        points.append((sx + dx * along + px * (side + width * scale),
+                       sy + dy * along + py * (side + width * scale)))
+    for i in range(len(widths) - 1, -1, -1):
+        t = i / (len(widths) - 1)
+        along = length * t
+        side = bend * math.sin(math.pi * t) + width * 0.13 * math.sin(t * math.tau)
+        points.append((sx + dx * along + px * (side - width * widths[i]),
+                       sy + dy * along + py * (side - width * widths[i])))
+    draw.polygon(points, fill=(*color, alpha))
 
 
-def svg_grab(c: dict[str, str], closed: bool = False) -> str:
-    gap = 12 if closed else 16
-    l, r = 32 - gap, 32 + gap
-    arm = 8
-    body = f"""
-  <g stroke-linecap="round" stroke-linejoin="round" fill="none">
-    <path d="M {l},{l+arm} L {l},{l} L {l+arm},{l} M {r-arm},{l} L {r},{l} L {r},{l+arm} M {l},{r-arm} L {l},{r} L {l+arm},{r} M {r-arm},{r} L {r},{r} L {r},{r-arm}"
-          stroke="{c['halo']}" stroke-width="5.6" opacity="0.92"/>
-    <path d="M {l},{l+arm} L {l},{l} L {l+arm},{l} M {r-arm},{l} L {r},{l} L {r},{l+arm} M {l},{r-arm} L {l},{r} L {l+arm},{r} M {r-arm},{r} L {r},{r} L {r},{r-arm}"
-          stroke="{c['primary_bright'] if closed else c['primary']}" stroke-width="2.8"/>
-    <polygon points="32,25 39,32 32,39 25,32" fill="{c['secondary'] if closed else c['core']}" stroke="{c['secondary']}" stroke-width="2.0"/>
-  </g>"""
-    return _svg_wrap(body)
+def _draw_gremlin_tail(draw: ImageDraw.ImageDraw, phase: float,
+                       fire: tuple[int, int, int]) -> None:
+    """Whip the Gremlin's tail and wrap it in irregular, fur-like moving flames."""
+    # Several incommensurate sine waves make the tip snap and recoil without a
+    # discontinuity at the end of the 12-frame loop.
+    tau = phase * math.tau
+    tip_x = 230.0 + 15.0 * math.sin(tau) + 6.0 * math.sin(2.0 * tau + 0.6)
+    tip_y = 166.0 + 18.0 * math.sin(tau + 1.2) + 7.0 * math.sin(3.0 * tau - 0.3)
+    p0 = (169.0, 204.0)
+    p1 = (178.0 + 5.0 * math.sin(tau + 0.2), 236.0 + 4.0 * math.cos(tau * 2.0))
+    p2 = (tip_x - 15.0 + 7.0 * math.sin(tau - 0.4), tip_y + 31.0 + 6.0 * math.cos(tau + 0.8))
+    p3 = (tip_x, tip_y)
+
+    def point(t: float) -> tuple[float, float]:
+        u = 1.0 - t
+        return (u**3 * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t**3 * p3[0],
+                u**3 * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t**3 * p3[1])
+
+    path = [point(i / 28.0) for i in range(29)]
+    # Repaint the old thin tail silhouette with a visibly thicker, shaded animated
+    # body. Layered rounded strokes preserve a comic-ink edge at small cursor sizes.
+    draw.line(path, fill=(8, 9, 14, 255), width=15, joint="curve")
+    draw.line(path, fill=(38, 40, 48, 255), width=10, joint="curve")
+    draw.line(path, fill=(111, 88, 72, 235), width=4, joint="curve")
+    draw.line(path, fill=(*fire, 190), width=1, joint="curve")
+
+    # Flame tufts run along both edges, not only from the tail tip. Each has its
+    # own phase, curl and length so the outline flickers like fiery fur.
+    for side, tuft_positions in ((-1.0, (0.18, 0.47, 0.79)),
+                                 (1.0, (0.29, 0.63, 0.88))):
+        for index, t in enumerate(tuft_positions):
+            center = point(t)
+            before, after = point(max(0.0, t - 0.025)), point(min(1.0, t + 0.025))
+            tx, ty = after[0] - before[0], after[1] - before[1]
+            mag = max(1e-6, math.hypot(tx, ty))
+            tx, ty = tx / mag, ty / mag
+            nx, ny = -ty * side, tx * side
+            wave = math.sin(tau * 1.8 + index * 1.47 + side * 0.9)
+            root = (center[0] + nx * 4.2, center[1] + ny * 4.2)
+            # Alternating backward/sideward flow gives the silhouette several
+            # flickering tips around the curved tail rather than one flag shape.
+            fx, fy = -tx * (0.78 + 0.12 * wave) + nx * 0.56, -ty * (0.78 + 0.12 * wave) + ny * 0.56
+            length = 22.0 + 12.0 * (0.5 + 0.5 * wave)
+            _draw_flame_lick(draw, root, (fx, fy), length, 6.0 + wave * 2.0,
+                             4.0 * math.sin(tau + index), (194, 45, 12), 235)
+            _draw_flame_lick(draw, (root[0] - tx * 1.4, root[1] - ty * 1.4),
+                             (fx + 0.1 * tx, fy + 0.1 * ty), length * 0.72,
+                             3.0 + 0.5 * wave, 2.0 * wave, fire, 250)
+
+    # Three unequal crown tongues at the tip break up the silhouette in every
+    # direction. A smaller hot core follows the center lick.
+    tangent_a, tangent_b = point(0.94), point(0.99)
+    tx, ty = tangent_b[0] - tangent_a[0], tangent_b[1] - tangent_a[1]
+    mag = max(1e-6, math.hypot(tx, ty))
+    tx, ty = tx / mag, ty / mag
+    for offset, length, bend in ((-0.62, 27.0, -9.0), (0.0, 34.0, 2.5), (0.68, 25.0, 9.0)):
+        angle = offset + 0.08 * math.sin(tau * 2.0 + offset)
+        ca, sa = math.cos(angle), math.sin(angle)
+        direction = (tx * ca - ty * sa, tx * sa + ty * ca)
+        _draw_flame_lick(draw, p3, direction, length * (0.88 + 0.12 * math.sin(tau + offset)),
+                         9.0 + 1.6 * math.sin(tau * 2.0 + offset), bend, (194, 45, 12), 240)
+        _draw_flame_lick(draw, (p3[0] - tx * 2.0, p3[1] - ty * 2.0), direction,
+                         length * 0.65, 5.0, bend * 0.45, fire, 250)
+    _draw_flame_lick(draw, (p3[0] - tx * 3.0, p3[1] - ty * 3.0), (tx, ty), 15.0,
+                     2.8, 0.0, (255, 225, 142), 245)
 
 
-def svg_resize(c: dict[str, str], angle_deg: float) -> str:
-    body = f"""
-  <g transform="rotate({angle_deg}, 32, 32)" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M 8,32 L 19,23 L 19,29 L 45,29 L 45,23 L 56,32 L 45,41 L 45,35 L 19,35 L 19,41 Z"
-          fill="{c['halo']}" stroke="{c['halo']}" stroke-width="4.5" opacity="0.92"/>
-    <path d="M 8,32 L 19,23 L 19,29 L 45,29 L 45,23 L 56,32 L 45,41 L 45,35 L 19,35 L 19,41 Z"
-          fill="{c['core']}" fill-opacity="0.94" stroke="{c['primary_bright']}" stroke-width="2.2"/>
-    <circle cx="32" cy="32" r="2.2" fill="{c['secondary']}"/>
-  </g>"""
-    return _svg_wrap(body)
+def _draw_orbit_trace(draw: ImageDraw.ImageDraw, style: str, phase: float,
+                      primary: tuple[int, int, int]) -> None:
+    """Sweep a bright energy segment around the built-in ring on the link cursor."""
+    if style == "valkyrie":
+        cx, cy, rx, ry, tilt = 143.0, 144.0, 67.0, 45.0, math.radians(-48.0)
+    else:
+        cx, cy, rx, ry, tilt = 153.0, 168.0, 49.0, 19.0, math.radians(-32.0)
+
+    def point(angle: float) -> tuple[float, float]:
+        ex, ey = rx * math.cos(angle), ry * math.sin(angle)
+        return (cx + ex * math.cos(tilt) - ey * math.sin(tilt),
+                cy + ex * math.sin(tilt) + ey * math.cos(tilt))
+
+    start = phase * math.tau
+    points = [point(start + (math.tau * 0.20 * j / 12.0)) for j in range(13)]
+    draw.line(points, fill=(*primary, 105), width=13, joint="curve")
+    draw.line(points, fill=(*primary, 245), width=5, joint="curve")
+    hx, hy = points[-1]
+    draw.ellipse((hx - 5, hy - 5, hx + 5, hy + 5), fill=(255, 255, 245, 255))
 
 
-def svg_not_allowed(c: dict[str, str]) -> str:
-    body = f"""
-  <g stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="32" cy="32" r="18" fill="{c['core']}" fill-opacity="0.90" stroke="{c['halo']}" stroke-width="5.2"/>
-    <circle cx="32" cy="32" r="18" fill="none" stroke="#ff6b6b" stroke-width="2.6"/>
-    <line x1="20" y1="20" x2="44" y2="44" stroke="#ff8a8a" stroke-width="2.8"/>
-  </g>"""
-    return _svg_wrap(body)
+def _animate_sprite_frame(img: Image.Image, style: str, shape: str, frame: int,
+                          frame_count: int, colors: dict[str, str]) -> Image.Image:
+    """Add a fast, palette-aware moving highlight and suite-specific sprite effects."""
+    base = img.convert("RGBA")
+    if (style, shape) == ("gremlin", "left_ptr"):
+        # The original tail must be cleared before drawing its moving replacement;
+        # otherwise its static curl shows through as a second, stationary tail.
+        tail_mask = Image.new("L", base.size, 0)
+        tail_mask_draw = ImageDraw.Draw(tail_mask)
+        original_tail = [(171, 198), (177, 216), (185, 227), (195, 232),
+                         (204, 230), (210, 222), (212, 209), (210, 197),
+                         (214, 184), (223, 171), (237, 160)]
+        tail_mask_draw.line(original_tail, fill=255, width=17, joint="curve")
+        pixels = np.asarray(base).copy()
+        pixels[ np.asarray(tail_mask) > 0, 3] = 0
+        base = Image.fromarray(pixels, mode="RGBA")
+    arr = np.asarray(base, dtype=np.float32)
+    rgb = arr[..., :3] / 255.0
+    alpha = arr[..., 3] / 255.0
+    _, saturation, value = _rgb_to_hsv_np(rgb)
+    accent = np.clip((saturation - 0.20) / 0.34, 0.0, 1.0)
+    accent *= np.clip((value - 0.10) / 0.24, 0.0, 1.0) * alpha
+
+    phase = frame / max(1, frame_count)
+    yy, xx = np.mgrid[0:base.height, 0:base.width].astype(np.float32)
+    directions = {
+        "valkyrie": (0.80, 0.60),
+        "reaper": (0.72, 0.69),
+        "gremlin": (0.91, 0.41),
+        "nitro": (0.83, 0.56),
+    }
+    dx, dy = directions.get(style, (0.8, 0.6))
+    sweep_pos = (xx * dx + yy * dy) / 256.0
+    sweep = np.clip((np.cos((sweep_pos * 1.35 - phase) * math.tau) - 0.48) / 0.52, 0.0, 1.0) ** 3
+    highlight = accent * sweep * 0.52
+    lit = np.clip(rgb + (1.0 - rgb) * highlight[..., None], 0.0, 1.0)
+    lit_rgba = np.dstack([lit, alpha])
+    shining = Image.fromarray(np.round(lit_rgba * 255.0).astype(np.uint8), mode="RGBA")
+
+    # A restrained halo makes the accent travel visible without washing out the dark metal.
+    mask = Image.fromarray(np.round(accent * 255.0).astype(np.uint8), mode="L")
+    halo_alpha = mask.filter(ImageFilter.GaussianBlur(7.0))
+    halo_strength = 0.11 + 0.11 * (0.5 + 0.5 * math.sin(phase * math.tau))
+    halo_alpha = halo_alpha.point(lambda a: round(a * halo_strength))
+    halo = Image.new("RGBA", base.size, (*_hex_to_rgb(colors["primary_bright"]), 0))
+    halo.putalpha(halo_alpha)
+    out = halo
+    out.alpha_composite(shining)
+
+    effect = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(effect)
+    primary = _hex_to_rgb(colors["primary_bright"])
+    fire = _hex_to_rgb(_mix_hex("#ff5a18", colors["primary_bright"], 0.18))
+
+    if shape == "pointer" and style in ("valkyrie", "reaper"):
+        _draw_orbit_trace(draw, style, phase, primary)
+
+    flames: list[tuple[float, float, tuple[float, float], float]] = []
+    if (style, shape) == ("valkyrie", "left_ptr"):
+        flames.append((218, 222, (0.66, 0.75), 28))
+    elif (style, shape) == ("nitro", "left_ptr"):
+        flames.append((201, 208, (0.64, 0.78), 35))
+    elif (style, shape) == ("gremlin", "pointer"):
+        flames.append((50, 48, (-0.64, -0.77), 20))
+
+    for fx, fy, direction, length in flames:
+        _draw_flame(draw, fx, fy, direction, phase, length, fire)
+
+    if (style, shape) == ("gremlin", "left_ptr"):
+        _draw_gremlin_tail(draw, phase, fire)
+        eye_brightness = 0.55 + 0.45 * math.sin(phase * math.tau * 2.0)
+        for ex, ey, radius in ((107, 90, 15), (146, 82, 13)):
+            a = round(45 + 55 * eye_brightness)
+            draw.ellipse((ex - radius, ey - radius, ex + radius, ey + radius), fill=(*fire, a))
+            draw.ellipse((ex - 4, ey - 4, ex + 4, ey + 4), fill=(255, 245, 215, 200))
+
+    if (style, shape) == ("nitro", "pointer"):
+        cx, cy = 51.0, 53.0
+        angle = phase * math.tau
+        for spoke in range(4):
+            a = angle + spoke * math.pi / 2.0
+            inner = 9.0 + 2.0 * math.sin(angle + spoke)
+            outer = 17.0 + 3.0 * math.sin(angle + spoke * 0.7)
+            draw.line((cx + math.cos(a) * inner, cy + math.sin(a) * inner,
+                       cx + math.cos(a) * outer, cy + math.sin(a) * outer),
+                      fill=(255, 249, 225, 240), width=3)
+
+    if effect.getbbox():
+        glow = effect.filter(ImageFilter.GaussianBlur(5.0))
+        glow.putalpha(glow.getchannel("A").point(lambda a: round(a * 0.44)))
+        out.alpha_composite(glow)
+        out.alpha_composite(effect)
+    return out
 
 
-def svg_help(c: dict[str, str]) -> str:
-    body = f"""
-  <g stroke-linejoin="round" stroke-linecap="round">
-    <polygon points="8,7 44,21 30,26 25,31 19,46" fill="{c['halo']}" stroke="{c['halo']}" stroke-width="4.6" opacity="0.92"/>
-    <polygon points="8,7 44,21 30,26 25,31 19,46" fill="{c['core']}" fill-opacity="0.94" stroke="{c['primary']}" stroke-width="2.3"/>
-    <circle cx="44" cy="44" r="12" fill="{c['core']}" fill-opacity="0.94" stroke="{c['secondary']}" stroke-width="2.2"/>
-    <text x="44" y="49" text-anchor="middle" font-family="monospace" font-size="16" font-weight="bold" fill="{c['primary_bright']}">?</text>
-  </g>"""
-    return _svg_wrap(body)
+def _make_help_img(base_ptr: Image.Image, colors: dict[str, str]) -> Image.Image:
+    """Composite default arrow + beveled obsidian glowing '?' badge."""
+    size = 256
+    canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    ptr_small = base_ptr.resize((192, 192), Image.Resampling.LANCZOS)
+    canvas.alpha_composite(ptr_small, (0, 0))
+
+    draw = ImageDraw.Draw(canvas)
+    cx, cy, r = 188, 188, 52
+    draw.ellipse([cx - r - 6, cy - r - 6, cx + r + 6, cy + r + 6], fill=_hex_to_rgb(colors["halo"]) + (240,))
+    draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=_hex_to_rgb(colors["core"]) + (245,),
+                 outline=_hex_to_rgb(colors["primary_bright"]) + (255,), width=7)
+    try:
+        font = ImageFont.truetype("/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Bold.ttf", 64)
+    except Exception:
+        try:
+            font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf", 64)
+        except Exception:
+            font = ImageFont.load_default()
+    draw.text((cx, cy - 2), "?", anchor="mm", font=font, fill=_hex_to_rgb(colors["primary_bright"]) + (255,))
+    return canvas
 
 
-def _shape_specs(c: dict[str, str]) -> list[dict]:
-    return [
-        {
-            "name": "left_ptr",
-            "hx": 0.14, "hy": 0.12,
-            "frames": [svg_default(c)],
-            "overrides": ["default", "arrow", "top_left_arrow", "left-arrow"],
-        },
-        {
-            "name": "pointer",
-            "hx": 0.18, "hy": 0.14,
-            "frames": [svg_pointer(c)],
-            "overrides": ["hand", "hand1", "hand2", "pointing_hand"],
-        },
-        {
-            "name": "text",
-            "hx": 0.50, "hy": 0.50,
-            "frames": [svg_text(c)],
-            "overrides": ["xterm", "ibeam", "vertical-text"],
-        },
-        {
-            "name": "crosshair",
-            "hx": 0.50, "hy": 0.50,
-            "frames": [svg_crosshair(c)],
-            "overrides": ["cross", "tcross", "plus", "cell", "color-picker"],
-        },
-        {
-            "name": "progress",
-            "hx": 0.14, "hy": 0.12,
-            "frames": [svg_progress_frame(c, i, ANIM_FRAME_COUNT) for i in range(ANIM_FRAME_COUNT)],
-            "delay": ANIM_DELAY_MS,
-            "overrides": ["left_ptr_watch", "half-busy"],
-        },
-        {
-            "name": "wait",
-            "hx": 0.50, "hy": 0.50,
-            "frames": [svg_wait_frame(c, i, ANIM_FRAME_COUNT) for i in range(ANIM_FRAME_COUNT)],
-            "delay": ANIM_DELAY_MS,
-            "overrides": ["watch"],
-        },
-        {
-            "name": "move",
-            "hx": 0.50, "hy": 0.50,
-            "frames": [svg_fleur(c)],
-            "overrides": ["fleur", "all-scroll", "size_all"],
-        },
-        {
-            "name": "grab",
-            "hx": 0.50, "hy": 0.50,
-            "frames": [svg_grab(c, closed=False)],
-            "overrides": ["openhand", "hand3"],
-        },
-        {
-            "name": "grabbing",
-            "hx": 0.50, "hy": 0.50,
-            "frames": [svg_grab(c, closed=True)],
-            "overrides": ["closedhand", "dnd-move", "dnd-none", "dnd-copy", "dnd-link"],
-        },
-        {
-            "name": "ew-resize",
-            "hx": 0.50, "hy": 0.50,
-            "frames": [svg_resize(c, 0)],
-            "overrides": ["sb_h_double_arrow", "h_double_arrow", "col-resize", "e-resize", "w-resize", "left_side", "right_side", "size_hor"],
-        },
-        {
-            "name": "ns-resize",
-            "hx": 0.50, "hy": 0.50,
-            "frames": [svg_resize(c, 90)],
-            "overrides": ["sb_v_double_arrow", "v_double_arrow", "row-resize", "n-resize", "s-resize", "top_side", "bottom_side", "size_ver"],
-        },
-        {
-            "name": "nwse-resize",
-            "hx": 0.50, "hy": 0.50,
-            "frames": [svg_resize(c, 45)],
-            "overrides": ["bd_double_arrow", "size_fdiag", "nw-resize", "se-resize", "top_left_corner", "bottom_right_corner"],
-        },
-        {
-            "name": "nesw-resize",
-            "hx": 0.50, "hy": 0.50,
-            "frames": [svg_resize(c, -45)],
-            "overrides": ["fd_double_arrow", "size_bdiag", "ne-resize", "sw-resize", "top_right_corner", "bottom_left_corner"],
-        },
-        {
-            "name": "not-allowed",
-            "hx": 0.50, "hy": 0.50,
-            "frames": [svg_not_allowed(c)],
-            "overrides": ["crossed_circle", "no-drop"],
-        },
-        {
-            "name": "help",
-            "hx": 0.14, "hy": 0.12,
-            "frames": [svg_help(c)],
-            "overrides": ["question_arrow", "whats_this"],
-        },
-    ]
-
-
-def _render_svg_rgba(svg_text: str, size: int) -> bytes:
-    """Render SVG into premultiplied BGRA bytes suitable for Xcursor."""
+def _svg_to_pil(svg_text: str, size: int = 256) -> Image.Image:
     proc = subprocess.run(
         ["rsvg-convert", "-w", str(size), "-h", str(size), "-f", "png", "-"],
         input=svg_text.encode("utf-8"),
         capture_output=True,
         check=True,
     )
-    im = Image.open(io.BytesIO(proc.stdout)).convert("RGBA")
-    r, g, b, a = im.split()
-    # Xcursor expects premultiplied ARGB32 in little-endian (= B, G, R, A byte order)
-    # PIL returns un-premultiplied RGBA; premultiply cleanly
-    import numpy as np
-    arr = np.asarray(im, dtype=np.uint16)
+    return Image.open(io.BytesIO(proc.stdout)).convert("RGBA")
+
+
+def _utility_resize_img(colors: dict[str, str], angle_deg: float) -> Image.Image:
+    """Rich metallic beveled resize arrow matching the illustrated suite quality."""
+    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="{colors['metal_hi']}"/>
+      <stop offset="48%" stop-color="{colors['core']}"/>
+      <stop offset="100%" stop-color="{colors['metal_lo']}"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate({angle_deg}, 32, 32)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M 6,32 L 19,20 L 19,27.5 L 45,27.5 L 45,20 L 58,32 L 45,44 L 45,36.5 L 19,36.5 L 19,44 Z"
+          fill="{colors['halo']}" stroke="{colors['halo']}" stroke-width="4.4" opacity="0.95"/>
+    <path d="M 6,32 L 19,20 L 19,27.5 L 45,27.5 L 45,20 L 58,32 L 45,44 L 45,36.5 L 19,36.5 L 19,44 Z"
+          fill="url(#metal)" stroke="{colors['primary_bright']}" stroke-width="2.0"/>
+    <line x1="20" y1="32" x2="44" y2="32" stroke="{colors['primary']}" stroke-width="2.0" opacity="0.9"/>
+    <circle cx="32" cy="32" r="2.8" fill="{colors['fg']}"/>
+  </g>
+</svg>"""
+    return _svg_to_pil(svg, 256)
+
+
+def _utility_move_img(colors: dict[str, str]) -> Image.Image:
+    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="{colors['metal_hi']}"/>
+      <stop offset="50%" stop-color="{colors['core']}"/>
+      <stop offset="100%" stop-color="{colors['metal_lo']}"/>
+    </linearGradient>
+  </defs>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M 32,6 L 41,17 L 35.5,17 L 35.5,28.5 L 47,28.5 L 47,23 L 58,32 L 47,41 L 47,35.5 L 35.5,35.5 L 35.5,47 L 41,47 L 32,58 L 23,47 L 28.5,47 L 28.5,35.5 L 17,35.5 L 17,41 L 6,32 L 17,23 L 17,28.5 L 28.5,28.5 L 28.5,17 L 23,17 Z"
+          fill="{colors['halo']}" stroke="{colors['halo']}" stroke-width="4.4" opacity="0.95"/>
+    <path d="M 32,6 L 41,17 L 35.5,17 L 35.5,28.5 L 47,28.5 L 47,23 L 58,32 L 47,41 L 47,35.5 L 35.5,35.5 L 35.5,47 L 41,47 L 32,58 L 23,47 L 28.5,47 L 28.5,35.5 L 17,35.5 L 17,41 L 6,32 L 17,23 L 17,28.5 L 28.5,28.5 L 28.5,17 L 23,17 Z"
+          fill="url(#metal)" stroke="{colors['primary_bright']}" stroke-width="2.0"/>
+    <circle cx="32" cy="32" r="3.6" fill="{colors['primary']}" stroke="{colors['fg']}" stroke-width="1.2"/>
+  </g>
+</svg>"""
+    return _svg_to_pil(svg, 256)
+
+
+def _shape_specs(style: str, colors: dict[str, str], sync_colors: bool) -> list[dict]:
+    sprites, hs = _load_suite_sprites(style, colors, sync_colors)
+    ptr_hx, ptr_hy = hs["left_ptr"]
+    lnk_hx, lnk_hy = hs["pointer"]
+
+    # Scale hotspot for the 188/256 composited default arrow inside progress/help
+    prog_hx, prog_hy = round(ptr_hx * (188.0 / 256.0), 3), round(ptr_hy * (188.0 / 256.0), 3)
+    help_hx, help_hy = round(ptr_hx * (192.0 / 256.0), 3), round(ptr_hy * (192.0 / 256.0), 3)
+
+    specs = [
+        {
+            "name": "left_ptr",
+            "hx": ptr_hx, "hy": ptr_hy,
+            "frames": [sprites["left_ptr"]],
+            "overrides": ["default", "arrow", "top_left_arrow", "left-arrow"],
+        },
+        {
+            "name": "pointer",
+            "hx": lnk_hx, "hy": lnk_hy,
+            "frames": [sprites["pointer"]],
+            "overrides": ["hand", "hand1", "hand2", "pointing_hand"],
+        },
+        {
+            "name": "text",
+            "hx": 0.50, "hy": 0.50,
+            "frames": [sprites["text"]],
+            "overrides": ["xterm", "ibeam", "vertical-text"],
+        },
+        {
+            "name": "crosshair",
+            "hx": 0.50, "hy": 0.50,
+            "frames": [sprites["crosshair"]],
+            "overrides": ["cross", "tcross", "plus", "cell", "color-picker"],
+        },
+        {
+            "name": "progress",
+            "hx": prog_hx, "hy": prog_hy,
+            "frames": _make_progress_frames(sprites["left_ptr"], sprites["wait"], ANIM_FRAME_COUNT),
+            "delay": ANIM_DELAY_MS,
+            "overrides": ["left_ptr_watch", "half-busy"],
+        },
+        {
+            "name": "wait",
+            "hx": 0.50, "hy": 0.50,
+            "frames": _make_wait_frames(sprites["wait"], ANIM_FRAME_COUNT),
+            "delay": ANIM_DELAY_MS,
+            "overrides": ["watch"],
+        },
+        {
+            "name": "move",
+            "hx": 0.50, "hy": 0.50,
+            "frames": [_utility_move_img(colors)],
+            "overrides": ["fleur", "all-scroll", "size_all"],
+        },
+        {
+            "name": "grab",
+            "hx": 0.50, "hy": 0.50,
+            "frames": [sprites["grab"]],
+            "overrides": ["openhand", "hand3"],
+        },
+        {
+            "name": "grabbing",
+            "hx": 0.50, "hy": 0.50,
+            "frames": [sprites["grabbing"]],
+            "overrides": ["closedhand", "dnd-move", "dnd-none", "dnd-copy", "dnd-link"],
+        },
+        {
+            "name": "ew-resize",
+            "hx": 0.50, "hy": 0.50,
+            "frames": [_utility_resize_img(colors, 0)],
+            "overrides": ["sb_h_double_arrow", "h_double_arrow", "col-resize", "e-resize", "w-resize", "left_side", "right_side", "size_hor"],
+        },
+        {
+            "name": "ns-resize",
+            "hx": 0.50, "hy": 0.50,
+            "frames": [_utility_resize_img(colors, 90)],
+            "overrides": ["sb_v_double_arrow", "v_double_arrow", "row-resize", "n-resize", "s-resize", "top_side", "bottom_side", "size_ver"],
+        },
+        {
+            "name": "nwse-resize",
+            "hx": 0.50, "hy": 0.50,
+            "frames": [_utility_resize_img(colors, 45)],
+            "overrides": ["bd_double_arrow", "size_fdiag", "nw-resize", "se-resize", "top_left_corner", "bottom_right_corner"],
+        },
+        {
+            "name": "nesw-resize",
+            "hx": 0.50, "hy": 0.50,
+            "frames": [_utility_resize_img(colors, -45)],
+            "overrides": ["fd_double_arrow", "size_bdiag", "ne-resize", "sw-resize", "top_right_corner", "bottom_left_corner"],
+        },
+        {
+            "name": "not-allowed",
+            "hx": 0.50, "hy": 0.50,
+            "frames": [sprites["not-allowed"]],
+            "overrides": ["crossed_circle", "no-drop"],
+        },
+        {
+            "name": "help",
+            "hx": help_hx, "hy": help_hy,
+            "frames": [_make_help_img(sprites["left_ptr"], colors)],
+            "overrides": ["question_arrow", "whats_this"],
+        },
+    ]
+
+    # Give every cursor role an animated sequence. Existing wait/progress rotations
+    # remain intact, with the accent animation layered on each of their frames.
+    for spec in specs:
+        source_frames = spec["frames"]
+        spec["frames"] = [
+            _animate_sprite_frame(source_frames[i % len(source_frames)], style,
+                                  spec["name"], i, ANIM_FRAME_COUNT, colors)
+            for i in range(ANIM_FRAME_COUNT)
+        ]
+        spec["delay"] = ANIM_DELAY_MS
+
+    return specs
+
+
+def export_previews(colors: dict[str, str], sync_colors: bool) -> Path:
+    """Export animated previews for the four cursor roles shown in Settings."""
+    PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
+    for style_id in VALID_STYLES:
+        specs = {spec["name"]: spec for spec in _shape_specs(style_id, colors, sync_colors)}
+        for shape, out_name in (("left_ptr", "default"), ("pointer", "pointer"), ("text", "text"), ("wait", "wait")):
+            frames = [frame.resize((112, 112), Image.Resampling.LANCZOS)
+                      for frame in specs[shape]["frames"]]
+            stem = PREVIEW_DIR / f"{style_id}_{out_name}"
+            frames[0].save(stem.with_suffix(".png"), optimize=True)
+            frames[0].save(stem.with_suffix(".gif"), save_all=True,
+                           append_images=frames[1:], duration=ANIM_DELAY_MS,
+                           loop=0, disposal=2, optimize=True)
+    return PREVIEW_DIR
+
+
+def _pil_to_xcursor_bgra(im: Image.Image) -> bytes:
+    """Convert RGBA PIL image into premultiplied BGRA bytes for Xcursor."""
+    arr = np.asarray(im.convert("RGBA"), dtype=np.uint16)
     alpha = arr[..., 3:4]
     rgb = (arr[..., :3] * alpha + 127) // 255
     bgra = np.concatenate([rgb[..., 2:3], rgb[..., 1:2], rgb[..., 0:1], alpha], axis=-1).astype(np.uint8)
@@ -395,22 +733,16 @@ def _render_svg_rgba(svg_text: str, size: int) -> bytes:
 
 
 def _write_xcursor(frames_by_size: list[tuple[int, int, int, int, bytes]], out_path: Path) -> None:
-    """Write standard Xcursor binary (`Xcur` magic) for multi-size / animated images."""
-    # frames_by_size: [(nominal_size, hx_px, hy_px, delay_ms, bgra_bytes), ...]
     n = len(frames_by_size)
     header_size = 16
     toc_entry_size = 12
     img_header_size = 36
-    # Version 1.0 = 0x10000
     toc_bytes = bytearray()
     img_bytes = bytearray()
     offset = header_size + n * toc_entry_size
 
     for nom_size, hx, hy, delay_ms, bgra in frames_by_size:
-        # TOC: type=0xfffd0002 (image), subtype=nom_size, position=offset
         toc_bytes += struct.pack("<III", 0xFFFD0002, nom_size, offset)
-        # Image chunk header (36 bytes): size=36, type=0xfffd0002, subtype=nom_size, version=1,
-        # width, height, xhot, yhot, delay
         img_hdr = struct.pack(
             "<IIIIIIIII",
             img_header_size,
@@ -430,32 +762,103 @@ def _write_xcursor(frames_by_size: list[tuple[int, int, int, int, bytes]], out_p
     out_path.write_bytes(file_hdr + toc_bytes + img_bytes)
 
 
-def _desired_cursor_size() -> int:
-    try:
-        cfg = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
-        sz = int((((cfg.get("appearance") or {}).get("cursor") or {}).get("size")) or 48)
-        return max(16, min(96, sz))
-    except Exception:
-        return 48
-
-
-def _cursor_sync_enabled() -> bool:
+def _read_cursor_cfg() -> tuple[int, str, bool]:
+    sz, st, sync = 48, "valkyrie", True
     try:
         cfg = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
         cur = ((cfg.get("appearance") or {}).get("cursor") or {})
+        if "size" in cur:
+            sz = max(16, min(96, int(cur["size"])))
+        if "style" in cur:
+            st = _normalize_style(str(cur["style"]))
         if "themeSync" in cur:
-            return bool(cur["themeSync"])
+            sync = bool(cur["themeSync"])
     except Exception:
         pass
-    return True
+    return sz, st, sync
 
 
-def build_cursor_theme(reload_hypr: bool = True, force: bool = False) -> Path | None:
-    if not force and not _cursor_sync_enabled():
+def _update_gtk_settings(ini_path: Path, theme_name: str, size_px: int) -> None:
+    """Update cursor keys in GTK3/GTK4 settings.ini while preserving all other settings."""
+    ini_path.parent.mkdir(parents=True, exist_ok=True)
+    if ini_path.is_file():
+        lines = ini_path.read_text(encoding="utf-8").splitlines()
+    else:
+        lines = ["[Settings]"]
+
+    has_settings = any(l.strip() == "[Settings]" for l in lines)
+    if not has_settings:
+        lines.insert(0, "[Settings]")
+
+    out: list[str] = []
+    in_settings = False
+    wrote_name = False
+    wrote_size = False
+
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            if in_settings:
+                if not wrote_name:
+                    out.append(f"gtk-cursor-theme-name={theme_name}")
+                    wrote_name = True
+                if not wrote_size:
+                    out.append(f"gtk-cursor-theme-size={size_px}")
+                    wrote_size = True
+            in_settings = (stripped == "[Settings]")
+            out.append(line)
+            continue
+        if in_settings and stripped.startswith("gtk-cursor-theme-name="):
+            out.append(f"gtk-cursor-theme-name={theme_name}")
+            wrote_name = True
+        elif in_settings and stripped.startswith("gtk-cursor-theme-size="):
+            out.append(f"gtk-cursor-theme-size={size_px}")
+            wrote_size = True
+        else:
+            out.append(line)
+
+    if in_settings:
+        if not wrote_name:
+            out.append(f"gtk-cursor-theme-name={theme_name}")
+        if not wrote_size:
+            out.append(f"gtk-cursor-theme-size={size_px}")
+
+    ini_path.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
+def _sync_system_cursor_config(size_px: int, bounce: bool = True) -> None:
+    """Keep GTK3, GTK4, gsettings, and default Xcursor fallback synced with Cockpit-HUD."""
+    default_index = (
+        "[Icon Theme]\n"
+        "Name=Default\n"
+        "Comment=Default Cursor Theme\n"
+        f"Inherits={THEME_NAME}\n"
+    )
+    for base in (Path.home() / ".icons/default", DATA_HOME / "icons/default"):
+        base.mkdir(parents=True, exist_ok=True)
+        (base / "index.theme").write_text(default_index, encoding="utf-8")
+
+    for gtk_ini in (CONFIG_HOME / "gtk-3.0/settings.ini", CONFIG_HOME / "gtk-4.0/settings.ini"):
+        _update_gtk_settings(gtk_ini, THEME_NAME, size_px)
+
+    if shutil.which("gsettings"):
+        if bounce:
+            subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", "default"], capture_output=True)
+        subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", THEME_NAME], capture_output=True)
+        subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "cursor-size", str(size_px)], capture_output=True)
+
+
+def build_cursor_theme(reload_hypr: bool = True, force: bool = False, style: str | None = None) -> Path | None:
+    cfg_size, cfg_style, sync_colors = _read_cursor_cfg()
+    chosen_style = _normalize_style(style or cfg_style)
+    colors = load_palette()
+
+    export_previews(colors, sync_colors=sync_colors)
+
+    if not force and not sync_colors:
         return None
 
-    colors = load_palette()
-    shapes = _shape_specs(colors)
+    shapes = _shape_specs(chosen_style, colors, sync_colors=sync_colors)
 
     with tempfile.TemporaryDirectory(prefix="cockpit-cursor-") as tmp_str:
         tmp = Path(tmp_str)
@@ -468,45 +871,44 @@ def build_cursor_theme(reload_hypr: bool = True, force: bool = False) -> Path | 
         (hc_src / "hyprcursors").mkdir(parents=True, exist_ok=True)
         (hc_src / "manifest.hl").write_text(
             f"name = {THEME_NAME}\n"
-            "description = Dynamic Quickshell-themed Avionics Cockpit HUD cursor\n"
-            "version = 1.0\n"
+            f"description = Illustrated Quickshell cursor ({chosen_style})\n"
+            "version = 3.0\n"
             "cursors_directory = hyprcursors\n",
             encoding="utf-8",
         )
 
-        # Render SVG cache across sizes to avoid redundant rsvg-convert calls for static/shared frames
-        svg_cache: dict[tuple[str, int], bytes] = {}
         for sh in shapes:
             sdir = hc_src / "hyprcursors" / sh["name"]
             sdir.mkdir(parents=True, exist_ok=True)
             delay = int(sh.get("delay", 0))
+            frames: list[Image.Image] = sh["frames"]
 
             meta_lines = [
-                "resize_algorithm = none",
-                f"hotspot_x = {sh['hx']:.2f}",
-                f"hotspot_y = {sh['hy']:.2f}",
+                "resize_algorithm = bilinear",
+                f"hotspot_x = {sh['hx']:.3f}",
+                f"hotspot_y = {sh['hy']:.3f}",
             ]
-            for idx, svg_txt in enumerate(sh["frames"]):
-                fname = f"{sh['name']}_{idx}.svg" if len(sh["frames"]) > 1 else f"{sh['name']}.svg"
-                (sdir / fname).write_text(svg_txt, encoding="utf-8")
-                if len(sh["frames"]) > 1:
-                    meta_lines.append(f"define_size = 0, {fname}, {delay}")
-                else:
-                    meta_lines.append(f"define_size = 0, {fname}")
+            # Write crisp 64px + 128px PNGs for Hyprcursor
+            for hsz in HYPR_SIZES:
+                for idx, im in enumerate(frames):
+                    fname = f"{sh['name']}_{hsz}_{idx}.png" if len(frames) > 1 else f"{sh['name']}_{hsz}.png"
+                    im.resize((hsz, hsz), Image.Resampling.LANCZOS).save(sdir / fname, optimize=True)
+                    if len(frames) > 1:
+                        meta_lines.append(f"define_size = {hsz}, {fname}, {delay}")
+                    else:
+                        meta_lines.append(f"define_size = {hsz}, {fname}")
             for ov in sh.get("overrides", []):
                 meta_lines.append(f"define_override = {ov}")
             (sdir / "meta.hl").write_text("\n".join(meta_lines) + "\n", encoding="utf-8")
 
-            # Build multi-size Xcursor binary
+            # Build multi-size Xcursor binary (24, 32, 48)
             xframes: list[tuple[int, int, int, int, bytes]] = []
-            for sz in XCURSOR_SIZES:
-                hx_px = max(0, min(sz - 1, round(sh["hx"] * sz)))
-                hy_px = max(0, min(sz - 1, round(sh["hy"] * sz)))
-                for svg_txt in sh["frames"]:
-                    key = (svg_txt, sz)
-                    if key not in svg_cache:
-                        svg_cache[key] = _render_svg_rgba(svg_txt, sz)
-                    xframes.append((sz, hx_px, hy_px, delay, svg_cache[key]))
+            for xsz in XCURSOR_SIZES:
+                hx_px = max(0, min(xsz - 1, round(sh["hx"] * xsz)))
+                hy_px = max(0, min(xsz - 1, round(sh["hy"] * xsz)))
+                for im in frames:
+                    scaled = im.resize((xsz, xsz), Image.Resampling.LANCZOS)
+                    xframes.append((xsz, hx_px, hy_px, delay, _pil_to_xcursor_bgra(scaled)))
 
             target_xfile = xcur_out / sh["name"]
             _write_xcursor(xframes, target_xfile)
@@ -528,11 +930,10 @@ def build_cursor_theme(reload_hypr: bool = True, force: bool = False) -> Path | 
 
         shutil.copytree(xcur_out, compiled_dir / "cursors", symlinks=True)
         (compiled_dir / "index.theme").write_text(
-            f"[Icon Theme]\nName={THEME_NAME}\nComment=Dynamic Quickshell-themed Cockpit HUD Cursor\nInherits=hicolor\n",
+            f"[Icon Theme]\nName={THEME_NAME}\nComment=Illustrated Quickshell Cursor ({chosen_style})\nInherits=hicolor\n",
             encoding="utf-8",
         )
 
-        # Atomic install swap into ~/.local/share/icons/Cockpit-HUD
         TARGET_ICON_DIR.parent.mkdir(parents=True, exist_ok=True)
         stage_dir = TARGET_ICON_DIR.parent / f".{THEME_NAME}.staging.{os.getpid()}"
         if stage_dir.exists():
@@ -546,7 +947,6 @@ def build_cursor_theme(reload_hypr: bool = True, force: bool = False) -> Path | 
         if old_backup.exists() or old_backup.is_symlink():
             shutil.rmtree(old_backup, ignore_errors=True)
 
-        # Maintain ~/.icons/Cockpit-HUD symlink for legacy Xcursor consumers
         LEGACY_ICON_LINK.parent.mkdir(parents=True, exist_ok=True)
         if LEGACY_ICON_LINK.is_symlink() or LEGACY_ICON_LINK.exists():
             if LEGACY_ICON_LINK.is_symlink():
@@ -555,26 +955,28 @@ def build_cursor_theme(reload_hypr: bool = True, force: bool = False) -> Path | 
                 shutil.rmtree(LEGACY_ICON_LINK, ignore_errors=True)
         LEGACY_ICON_LINK.symlink_to(TARGET_ICON_DIR)
 
-    if reload_hypr and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
-        sz = _desired_cursor_size()
-        # Brief bounce to default forces Hyprcursor to purge cached textures for Cockpit-HUD
-        subprocess.run(["hyprctl", "setcursor", "default", str(sz)], capture_output=True)
-        subprocess.run(["hyprctl", "setcursor", THEME_NAME, str(sz)], capture_output=True)
+    if reload_hypr:
+        _sync_system_cursor_config(cfg_size, bounce=True)
+        if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+            subprocess.run(["hyprctl", "setcursor", "default", str(cfg_size)], capture_output=True)
+            subprocess.run(["hyprctl", "setcursor", THEME_NAME, str(cfg_size)], capture_output=True)
 
     return TARGET_ICON_DIR
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate theme-synced Cockpit-HUD cursor")
+    parser = argparse.ArgumentParser(description="Generate illustrated wallpaper-synced cursor pack")
     parser.add_argument("--no-reload", action="store_true", help="Skip calling hyprctl setcursor")
-    parser.add_argument("--force", action="store_true", help="Build even if appearance.cursor.themeSync is false")
+    parser.add_argument("--force", action="store_true", help="Build even if themeSync is false")
+    parser.add_argument("--style", default=None, help="Cursor suite (valkyrie, reaper, gremlin, nitro)")
     args = parser.parse_args()
 
-    out = build_cursor_theme(reload_hypr=not args.no_reload, force=args.force)
+    out = build_cursor_theme(reload_hypr=not args.no_reload, force=args.force, style=args.style)
     if out:
-        print(f"[CURSOR_OK] Built {THEME_NAME} at {out}")
+        _, cfg_style, sync = _read_cursor_cfg()
+        print(f"[CURSOR_OK] Built {THEME_NAME} ({_normalize_style(args.style or cfg_style)}, sync={sync}) at {out}")
     else:
-        print("[CURSOR_SKIPPED] themeSync disabled")
+        print("[CURSOR_SKIPPED] themeSync disabled (previews updated)")
     return 0
 
 

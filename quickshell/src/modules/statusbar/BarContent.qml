@@ -17,7 +17,7 @@ Item {
 
     BarTheme { id: theme }
 
-    readonly property real notchDepth: 9
+    readonly property real notchDepth: Math.max(0, Math.min(Math.round(Appearance.sizes.baseBarHeight * 0.48), Config.options?.bar?.notchDepth ?? 9))
     readonly property real stripHeight: Appearance.sizes.baseBarHeight - notchDepth
     readonly property real floatGap: Config.options.bar.cornerStyle === 1 ? Appearance.sizes.hyprlandGapsOut : 0
 
@@ -36,14 +36,60 @@ Item {
     property real _glitchProgress: 0.0
     property real _glitchSeed: 1.0
     readonly property bool barHovered: barLeftSideMouseArea.containsMouse || barRightSideMouseArea.containsMouse || resourcesBay.containsMouse
+    readonly property bool animMasterEnabled: Config.options?.appearance?.animations?.enabled ?? true
+    readonly property bool shockwaveEnabled: animMasterEnabled && (Config.options?.appearance?.animations?.barShockwaveEnabled ?? true)
+    readonly property bool laserPulseEnabled: animMasterEnabled && (Config.options?.appearance?.animations?.barLaserPulseEnabled ?? true)
+    readonly property bool pillSweepEnabled: animMasterEnabled && (Config.options?.appearance?.animations?.barPillSweepEnabled ?? true)
+    readonly property bool barGlitchEnabled: animMasterEnabled && (Config.options?.appearance?.animations?.barGlitchEnabled ?? true)
+
+    onLaserPulseEnabledChanged: {
+        if (!laserPulseEnabled) {
+            kineticAnim.stop();
+            echoAnim.stop();
+            echoDelayTimer.stop();
+            root.kineticWave = -0.2;
+            root.echoWave = -0.2;
+        }
+    }
+    onShockwaveEnabledChanged: {
+        if (!shockwaveEnabled) {
+            cutoutFlareAnim.stop();
+            root.cutoutFlare = 0.0;
+        }
+    }
+    onPillSweepEnabledChanged: {
+        if (!pillSweepEnabled) {
+            rightCascadeTimer.stop();
+            mediaCascadeTimer.stop();
+            trayCascadeTimer.stop();
+            capsuleCascadeTimer.stop();
+        }
+    }
+    onBarGlitchEnabledChanged: {
+        if (!barGlitchEnabled) {
+            barGlitchAnim.stop();
+            root._glitchProgress = 0.0;
+        }
+    }
 
     Timer {
-        interval: 3200
+        interval: Math.max(800, Config.options?.appearance?.animations?.barPulseInterval ?? 3200)
         running: GlobalStates.barOpen && !GlobalStates.screenLocked && Config.options.bar.showBackground
+            && (root.shockwaveEnabled || root.laserPulseEnabled || root.pillSweepEnabled)
         repeat: true
         onTriggered: {
-            resourcesBay.triggerShockwave();
-            wingLaunchTimer.restart();
+            if (root.shockwaveEnabled)
+                resourcesBay.triggerShockwave();
+            if (root.shockwaveEnabled) {
+                wingLaunchTimer.restart();
+            } else {
+                if (root.laserPulseEnabled) {
+                    kineticAnim.restart();
+                    echoDelayTimer.restart();
+                }
+                if (root.pillSweepEnabled)
+                    rightCascadeTimer.restart();
+            }
         }
     }
     Timer {
@@ -51,23 +97,31 @@ Item {
         interval: 190
         repeat: false
         onTriggered: {
-            cutoutFlareAnim.restart();
-            kineticAnim.restart();
-            echoDelayTimer.restart();
-            rightCascadeTimer.restart();
+            if (root.shockwaveEnabled)
+                cutoutFlareAnim.restart();
+            if (root.laserPulseEnabled) {
+                kineticAnim.restart();
+                echoDelayTimer.restart();
+            }
+            if (root.pillSweepEnabled)
+                rightCascadeTimer.restart();
         }
     }
     Timer {
         id: echoDelayTimer
         interval: 145
         repeat: false
-        onTriggered: echoAnim.restart()
+        onTriggered: {
+            if (root.laserPulseEnabled)
+                echoAnim.restart();
+        }
     }
     Timer {
         id: rightCascadeTimer
         interval: 110
         repeat: false
         onTriggered: {
+            if (!root.pillSweepEnabled) return;
             if (weatherLoader.item && typeof weatherLoader.item.triggerSweep === "function")
                 weatherLoader.item.triggerSweep();
             mediaCascadeTimer.restart();
@@ -78,6 +132,7 @@ Item {
         interval: 95
         repeat: false
         onTriggered: {
+            if (!root.pillSweepEnabled) return;
             if (mediaPill.visible) mediaPill.triggerSweep();
             trayCascadeTimer.restart();
         }
@@ -87,6 +142,7 @@ Item {
         interval: 95
         repeat: false
         onTriggered: {
+            if (!root.pillSweepEnabled) return;
             if (trayGroup.visible) trayGroup.triggerSweep();
             capsuleCascadeTimer.restart();
         }
@@ -96,6 +152,7 @@ Item {
         interval: 95
         repeat: false
         onTriggered: {
+            if (!root.pillSweepEnabled) return;
             rightCapsule.triggerSweep();
         }
     }
@@ -114,7 +171,7 @@ Item {
         property: "kineticWave"
         from: 0.0
         to: 1.15
-        duration: 880
+        duration: Math.round((Config.options?.appearance?.animations?.barWaveDuration ?? 880) * (Config.options?.appearance?.animations?.speedScale ?? 1.0))
         easing.type: Easing.OutCubic
         onFinished: root.kineticWave = -0.2
     }
@@ -124,15 +181,15 @@ Item {
         property: "echoWave"
         from: 0.0
         to: 1.15
-        duration: 940
+        duration: Math.round((Config.options?.appearance?.animations?.barWaveDuration ?? 880) * 1.07 * (Config.options?.appearance?.animations?.speedScale ?? 1.0))
         easing.type: Easing.OutCubic
         onFinished: root.echoWave = -0.2
     }
 
     // Periodic Kinetic Signal Sync HUD glitch (paused while hovered or locked)
     Timer {
-        interval: 6500
-        running: GlobalStates.barOpen && !GlobalStates.screenLocked && !root.barHovered
+        interval: Math.max(1000, Config.options?.appearance?.animations?.barGlitchInterval ?? 6500)
+        running: GlobalStates.barOpen && !GlobalStates.screenLocked && !root.barHovered && root.barGlitchEnabled
         repeat: true
         onTriggered: {
             root._glitchSeed = Math.random() * 50.0 + 1.0;

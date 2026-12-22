@@ -16,10 +16,10 @@ import QtQuick.Shapes
 VaporTransitionContainer {
     id: root
 
-    openDuration: 680
-    closeDuration: 580
+    openDuration: Math.round((Config.options?.appearance?.animations?.panelOpenDuration ?? 680) * (Config.options?.appearance?.animations?.speedScale ?? 1.0))
+    closeDuration: Math.round((Config.options?.appearance?.animations?.panelCloseDuration ?? 560) * (Config.options?.appearance?.animations?.speedScale ?? 1.0))
     startDelayMs: 30
-    enableRipples: true
+    enableRipples: (Config.options?.appearance?.animations?.enabled ?? true) && (Config.options?.appearance?.animations?.panelRipplesEnabled ?? true)
     glowCoreColor: clipTheme.accent
     glowEdgeColor: clipTheme.secondary
 

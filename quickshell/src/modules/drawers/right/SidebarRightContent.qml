@@ -57,9 +57,11 @@ Item {
     // Frequent ambient RGB tear + scanline sync across blocks strictly while un-hovered
     Timer {
         id: idleGlitchTimer
-        interval: 850
+        interval: Math.max(250, Config.options?.appearance?.animations?.sidebarGlitchInterval ?? 850)
         repeat: true
         running: root.glitchEligible
+            && (Config.options?.appearance?.animations?.enabled ?? true)
+            && (Config.options?.appearance?.animations?.sidebarGlitchEnabled ?? true)
         onTriggered: {
             const candidates = root.hasMedia
                 ? [stageTop, stageMedia, stageWorkspace, stageAlerts]

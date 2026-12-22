@@ -207,20 +207,110 @@ Singleton {
     FileView { id: fileNetDev; path: "/proc/net/dev" }
 
     // ==========================================
-    // 2. SYSTEM INFO (OS, Host, Uptime, Kernel)
+    // 2. SYSTEM INFO (OS, Host, Uptime, Kernel, CPU, Disk)
     // ==========================================
     property string osName: "Linux"
     property string hostName: "Host"
     property string kernelVersion: ""
     property string uptime: ""
+    property int uptimeSeconds: 0
+    property string cpuModel: ""
+    property int cpuCores: 0
+    property string shellName: ""
+    property string compositorVersion: ""
+    property string rootDiskUsed: ""
+    property string rootDiskTotal: ""
+    property string rootDiskPercent: ""
+
+    function formatUptime(totalSec) {
+        const s = Math.max(0, Math.floor(Number(totalSec) || 0));
+        const days = Math.floor(s / 86400);
+        const hours = Math.floor((s % 86400) / 3600);
+        const mins = Math.floor((s % 3600) / 60);
+        if (days > 0) return `${days}d ${hours}h ${mins}m`;
+        if (hours > 0) return `${hours}h ${mins}m`;
+        return `${mins}m`;
+    }
+
+    function refreshSystemInfo() {
+        if (!uptimeProc.running)
+            uptimeProc.running = true;
+        if (!diskInfoProc.running)
+            diskInfoProc.running = true;
+    }
 
     Process {
         id: sysInfoProc
         running: true
-        command: ["uname", "-sr"]
-        stdout: SplitParser {
-            onRead: data => root.kernelVersion = data.trim()
+        command: [
+            "bash", "-c",
+            "echo \"KERNEL=$(uname -srm)\"; "
+            + "echo \"HOST=$(cat /proc/sys/kernel/hostname 2>/dev/null || hostname 2>/dev/null)\"; "
+            + "echo \"OS=$(grep -m1 '^PRETTY_NAME=' /etc/os-release 2>/dev/null | cut -d= -f2- | tr -d '\"')\"; "
+            + "echo \"CPU=$(grep -m1 '^model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2- | sed 's/^ *//')\"; "
+            + "echo \"CORES=$(nproc 2>/dev/null)\"; "
+            + "echo \"SHELL=$(basename \"${SHELL:-sh}\")\"; "
+            + "echo \"HYPR=$(hyprctl version 2>/dev/null | head -n1 | awk '{print $1\" \"$2}')\""
+        ]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const lines = text.trim().split("\n");
+                for (const line of lines) {
+                    const eq = line.indexOf("=");
+                    if (eq <= 0) continue;
+                    const k = line.slice(0, eq).trim();
+                    const v = line.slice(eq + 1).trim();
+                    if (!v) continue;
+                    if (k === "KERNEL") root.kernelVersion = v;
+                    else if (k === "HOST") root.hostName = v;
+                    else if (k === "OS") root.osName = v;
+                    else if (k === "CPU") root.cpuModel = v;
+                    else if (k === "CORES") root.cpuCores = parseInt(v, 10) || 0;
+                    else if (k === "SHELL") root.shellName = v;
+                    else if (k === "HYPR") root.compositorVersion = v;
+                }
+            }
         }
+    }
+
+    Process {
+        id: uptimeProc
+        running: true
+        command: ["cat", "/proc/uptime"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const first = text.trim().split(/\s+/)[0];
+                const secs = Number(first);
+                if (!isNaN(secs) && secs >= 0) {
+                    root.uptimeSeconds = Math.floor(secs);
+                    root.uptime = root.formatUptime(secs);
+                }
+            }
+        }
+    }
+
+    Process {
+        id: diskInfoProc
+        running: true
+        command: ["bash", "-c", "LC_ALL=C df -h / 2>/dev/null | awk 'NR==2{print $3\"|\"$2\"|\"$5}'"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const parts = text.trim().split("|");
+                if (parts.length === 3) {
+                    root.rootDiskUsed = parts[0];
+                    root.rootDiskTotal = parts[1];
+                    root.rootDiskPercent = parts[2];
+                }
+            }
+        }
+    }
+
+    Timer {
+        id: sysInfoRefreshTimer
+        interval: 30000
+        running: true
+        repeat: true
+        onTriggered: root.refreshSystemInfo()
     }
 
     // ==========================================

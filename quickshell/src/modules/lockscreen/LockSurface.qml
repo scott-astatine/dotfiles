@@ -175,8 +175,8 @@ MouseArea {
     VaporTransitionContainer {
         id: hudVaporFx
         anchors.fill: parent
-        openDuration: 680
-        closeDuration: 520
+        openDuration: Math.round((Config.options?.appearance?.animations?.panelOpenDuration ?? 680) * (Config.options?.appearance?.animations?.speedScale ?? 1.0))
+        closeDuration: Math.round((Config.options?.appearance?.animations?.panelCloseDuration ?? 560) * (Config.options?.appearance?.animations?.speedScale ?? 1.0))
         startDelayMs: 20
         enableRipples: false
         glowCoreColor: lockTheme.accentPrimary

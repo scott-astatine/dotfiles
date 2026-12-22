@@ -57,6 +57,11 @@ Item {
         dragIndexDiff === 2 ? ((parentDragDistance ?? 0) * 0.08) : 0
 
     // Dramatic Kinetic Signal-Lock animation channels
+    readonly property bool _scanEnabled: (Config.options?.appearance?.animations?.enabled ?? true)
+        && (Config.options?.appearance?.animations?.notificationScanEnabled ?? true)
+    readonly property real _animScale: Config.options?.appearance?.animations?.speedScale ?? 1.0
+    readonly property int _enterDur: Math.max(80, Math.round((Config.options?.appearance?.animations?.notificationEnterDuration ?? 280) * _animScale))
+    readonly property int _scanDur: Math.max(100, Math.round((Config.options?.appearance?.animations?.notificationScanDuration ?? 420) * _animScale))
     property real _enterX: root.popup ? 72 : 0
     property real _enterScale: root.popup ? 0.90 : 1.0
     property real _enterOpacity: root.popup ? 0.0 : 1.0
@@ -153,7 +158,7 @@ Item {
             property: "_enterX"
             from: 72
             to: 0
-            duration: 280
+            duration: root._enterDur
             easing.type: Easing.OutExpo
         }
         NumberAnimation {
@@ -161,7 +166,7 @@ Item {
             property: "_enterScale"
             from: 0.89
             to: 1.0
-            duration: 300
+            duration: Math.max(80, Math.round(root._enterDur * (300 / 280)))
             easing.type: Easing.OutBack
             easing.overshoot: 1.25
         }
@@ -170,7 +175,7 @@ Item {
             property: "_enterOpacity"
             from: 0.0
             to: 1.0
-            duration: 150
+            duration: Math.max(60, Math.round(root._enterDur * (150 / 280)))
             easing.type: Easing.OutQuad
         }
         NumberAnimation {
@@ -178,7 +183,7 @@ Item {
             property: "_bracketSpread"
             from: 20.0
             to: 0.0
-            duration: 320
+            duration: Math.max(80, Math.round(root._enterDur * (320 / 280)))
             easing.type: Easing.OutExpo
         }
         NumberAnimation {
@@ -186,36 +191,36 @@ Item {
             property: "_bracketOpacity"
             from: 0.0
             to: 1.0
-            duration: 140
+            duration: Math.max(60, Math.round(root._enterDur * (140 / 280)))
             easing.type: Easing.OutQuad
         }
 
         // Cross-scan laser sweeps + signal-lock flicker
         SequentialAnimation {
-            ScriptAction { script: root._lockTag = "SYNC"; }
+            ScriptAction { script: root._lockTag = root._scanEnabled ? "SYNC" : (root.isCritical ? "ALERT" : "LOCK"); }
             ParallelAnimation {
-                NumberAnimation { target: root; property: "_scanAlpha"; from: 0.0; to: 1.0; duration: 90 }
-                NumberAnimation { target: root; property: "_scanY"; from: -0.15; to: 1.15; duration: 420; easing.type: Easing.InOutCubic }
-                NumberAnimation { target: root; property: "_scanX"; from: -0.15; to: 1.18; duration: 380; easing.type: Easing.OutQuint }
+                NumberAnimation { target: root; property: "_scanAlpha"; from: 0.0; to: root._scanEnabled ? 1.0 : 0.0; duration: Math.max(40, Math.round(90 * root._animScale)) }
+                NumberAnimation { target: root; property: "_scanY"; from: -0.15; to: 1.15; duration: root._scanEnabled ? root._scanDur : 1; easing.type: Easing.InOutCubic }
+                NumberAnimation { target: root; property: "_scanX"; from: -0.15; to: 1.18; duration: root._scanEnabled ? Math.max(80, Math.round(root._scanDur * (380 / 420))) : 1; easing.type: Easing.OutQuint }
             }
             ParallelAnimation {
-                NumberAnimation { target: root; property: "_scanAlpha"; to: 0.0; duration: 140; easing.type: Easing.OutQuad }
+                NumberAnimation { target: root; property: "_scanAlpha"; to: 0.0; duration: Math.max(40, Math.round(root._scanDur * (140 / 420))); easing.type: Easing.OutQuad }
                 SequentialAnimation {
                     ScriptAction { script: root._lockTag = root.isCritical ? "ALERT" : "LOCK"; }
-                    NumberAnimation { target: root; property: "_flickerAlpha"; to: 0.42; duration: 42 }
-                    NumberAnimation { target: root; property: "_flickerAlpha"; to: 1.0; duration: 48 }
-                    NumberAnimation { target: root; property: "_flickerAlpha"; to: 0.65; duration: 35 }
-                    NumberAnimation { target: root; property: "_flickerAlpha"; to: 1.0; duration: 60 }
+                    NumberAnimation { target: root; property: "_flickerAlpha"; to: root._scanEnabled ? 0.42 : 1.0; duration: root._scanEnabled ? Math.max(20, Math.round(42 * root._animScale)) : 1 }
+                    NumberAnimation { target: root; property: "_flickerAlpha"; to: 1.0; duration: root._scanEnabled ? Math.max(20, Math.round(48 * root._animScale)) : 1 }
+                    NumberAnimation { target: root; property: "_flickerAlpha"; to: root._scanEnabled ? 0.65 : 1.0; duration: root._scanEnabled ? Math.max(20, Math.round(35 * root._animScale)) : 1 }
+                    NumberAnimation { target: root; property: "_flickerAlpha"; to: 1.0; duration: root._scanEnabled ? Math.max(25, Math.round(60 * root._animScale)) : 1 }
                 }
             }
         }
 
         // Telemetry content stagger reveal
         SequentialAnimation {
-            PauseAnimation { duration: 75 }
+            PauseAnimation { duration: Math.max(30, Math.round(root._enterDur * (75 / 280))) }
             ParallelAnimation {
-                NumberAnimation { target: root; property: "_contentShift"; from: 16; to: 0; duration: 240; easing.type: Easing.OutCubic }
-                NumberAnimation { target: root; property: "_contentOpacity"; from: 0.0; to: 1.0; duration: 210; easing.type: Easing.OutQuad }
+                NumberAnimation { target: root; property: "_contentShift"; from: 16; to: 0; duration: Math.max(60, Math.round(root._enterDur * (240 / 280))); easing.type: Easing.OutCubic }
+                NumberAnimation { target: root; property: "_contentOpacity"; from: 0.0; to: 1.0; duration: Math.max(60, Math.round(root._enterDur * (210 / 280))); easing.type: Easing.OutQuad }
             }
         }
     }

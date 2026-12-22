@@ -5,7 +5,6 @@ import "../../components"
 import "../../core"
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Effects
 import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
 import Quickshell
@@ -308,7 +307,7 @@ Item {
             property: "sweepProgress"
             from: 0.0
             to: 1.0
-            duration: 560
+            duration: 420
             easing.type: Easing.OutCubic
         }
         SequentialAnimation {
@@ -316,15 +315,15 @@ Item {
                 target: root
                 property: "focusPulse"
                 from: 0.985
-                to: 1.032
-                duration: 180
+                to: 1.028
+                duration: 130
                 easing.type: Easing.OutQuad
             }
             NumberAnimation {
                 target: root
                 property: "focusPulse"
                 to: 1.0
-                duration: 300
+                duration: 210
                 easing.type: Easing.OutBack
             }
         }
@@ -333,15 +332,15 @@ Item {
                 target: root
                 property: "haloSurge"
                 from: 0.48
-                to: 0.98
-                duration: 180
+                to: 0.96
+                duration: 130
                 easing.type: Easing.OutQuad
             }
             NumberAnimation {
                 target: root
                 property: "haloSurge"
                 to: 0.74
-                duration: 360
+                duration: 240
                 easing.type: Easing.OutCubic
             }
         }
@@ -354,16 +353,16 @@ Item {
             property: "deckSpread"
             from: 0.0
             to: 1.0
-            duration: 1120
+            duration: 520
             easing.type: Easing.OutBack
-            easing.overshoot: 0.80
+            easing.overshoot: 0.65
         }
         NumberAnimation {
             target: root
             property: "hudSlide"
             from: 0.0
             to: 1.0
-            duration: 920
+            duration: 460
             easing.type: Easing.OutCubic
         }
     }
@@ -374,14 +373,14 @@ Item {
             target: root
             property: "hudSlide"
             to: 0.0
-            duration: 780
+            duration: 360
             easing.type: Easing.InOutQuad
         }
         NumberAnimation {
             target: root
             property: "deckSpread"
             to: 0.0
-            duration: 880
+            duration: 400
             easing.type: Easing.InOutCubic
         }
     }
@@ -395,7 +394,7 @@ Item {
 
     Timer {
         id: previewDebounce
-        interval: 95
+        interval: 320
         repeat: false
         onTriggered: {
             if (root.isDismissing || root.vaporProgress <= 0.1 || root._committedClose) return;
@@ -499,10 +498,10 @@ Item {
     VaporTransitionContainer {
         id: stageRoot
         anchors.fill: parent
-        openDuration: 1050
-        closeDuration: 960
-        rippleOpenDuration: 1120
-        rippleCloseDuration: 920
+        openDuration: 520
+        closeDuration: 420
+        rippleOpenDuration: 520
+        rippleCloseDuration: 420
         enableRipples: false
         onOpenStarted: {
             deckCloseAnim.stop();
@@ -1043,7 +1042,7 @@ Item {
                     }
                 }
 
-                // Single-Item Centered Showcase
+                // Single-Item Centered Showcase (single-pass GLSL card shader)
                 Item {
                     id: singleShowcase
                     visible: root.filteredItems.length === 1
@@ -1052,59 +1051,62 @@ Item {
                     width: Math.round(carouselArea.cardWidth * 1.20)
                     height: Math.round(carouselArea.cardHeight * 1.20)
 
-                    Rectangle {
-                        id: singleGlowSrc
+                    readonly property real glowPad: 44
+                    readonly property real reflGap: 8
+                    readonly property real reflH: Math.min(48, Math.round(height * 0.14))
+                    readonly property real bottomPad: Math.max(glowPad, reflGap + reflH + 12)
+
+                    Image {
+                        id: singleThumb
                         visible: false
-                        anchors.fill: parent
-                        anchors.margins: -8
-                        radius: 24
-                        gradient: Gradient {
-                            GradientStop { position: 0.0; color: Appearance.semantic.primary }
-                            GradientStop { position: 1.0; color: Appearance.semantic.tertiary }
-                        }
+                        asynchronous: true
+                        cache: true
+                        sourceSize: Qt.size(960, 540)
+                        source: root.thumbUrlFor(root.filteredItems[0], true, root.thumbEpoch)
                     }
 
-                    MultiEffect {
-                        anchors.fill: singleGlowSrc
-                        source: singleGlowSrc
-                        blurEnabled: true
-                        blur: 1.0
-                        blurMax: 44
-                        autoPaddingEnabled: true
-                        opacity: 0.72
+                    ShaderEffect {
+                        x: -singleShowcase.glowPad
+                        y: -singleShowcase.glowPad
+                        width: singleShowcase.width + singleShowcase.glowPad * 2
+                        height: singleShowcase.height + singleShowcase.glowPad + singleShowcase.bottomPad
+
+                        readonly property var source: singleThumb
+                        readonly property real cornerRadius: 18
+                        readonly property real borderWidth: 2
+                        readonly property real dimAmount: 0.0
+                        readonly property real haloOpacity: 0.72
+                        readonly property real sweepProgress: 1.0
+                        readonly property real reflOpacity: singleThumb.status === Image.Ready ? 0.34 : 0.0
+                        readonly property real reflGap: singleShowcase.reflGap
+                        readonly property real reflHeight: singleShowcase.reflH
+                        readonly property real hasTexture: singleThumb.status === Image.Ready ? 1.0 : 0.0
+                        readonly property real pad: singleShowcase.glowPad
+                        readonly property vector2d quadSize: Qt.vector2d(width, height)
+                        readonly property vector2d cardSize: Qt.vector2d(singleShowcase.width, singleShowcase.height)
+                        readonly property vector2d texSize: Qt.vector2d(Math.max(1, singleThumb.implicitWidth), Math.max(1, singleThumb.implicitHeight))
+                        readonly property color borderColor: Appearance.semantic.primary
+                        readonly property color glowColorA: Appearance.semantic.primary
+                        readonly property color glowColorB: Appearance.semantic.primary
+                        readonly property color glowColorC: Appearance.semantic.tertiary
+                        readonly property color glintColor: Appearance.semantic.tertiary
+                        readonly property color fallbackBg: Appearance.glass.panelBg
+
+                        fragmentShader: Qt.resolvedUrl("../../components/shaders/carousel_card.frag.qsb")
                     }
 
-                    Rectangle {
+                    MaterialSymbol {
+                        anchors.centerIn: parent
+                        visible: singleThumb.status !== Image.Ready
+                        text: root.filteredItems[0]?.isVideo ? "movie" : "image"
+                        iconSize: 32
+                        color: Appearance.semantic.textMuted
+                    }
+
+                    MouseArea {
                         anchors.fill: parent
-                        radius: 18
-                        color: Appearance.glass.cardBg
-                        border.width: 2
-                        border.color: Appearance.semantic.primary
-                        clip: true
-
-                        Image {
-                            anchors.fill: parent
-                            anchors.margins: 2
-                            asynchronous: true
-                            cache: true
-                            fillMode: Image.PreserveAspectCrop
-                            sourceSize.width: 1600
-                            source: root.thumbUrlFor(root.filteredItems[0], true, root.thumbEpoch)
-                            layer.enabled: true
-                            layer.effect: OpacityMask {
-                                maskSource: Rectangle {
-                                    width: singleShowcase.width - 4
-                                    height: singleShowcase.height - 4
-                                    radius: 16
-                                }
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.applySelected()
-                        }
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.applySelected()
                     }
                 }
 
@@ -1118,7 +1120,7 @@ Item {
                     preferredHighlightBegin: 0.5
                     preferredHighlightEnd: 0.5
                     highlightRangeMode: PathView.StrictlyEnforceRange
-                    highlightMoveDuration: root._carouselReady ? 500 : 0
+                    highlightMoveDuration: root._carouselReady ? 300 : 0
                     snapMode: PathView.SnapToItem
                     interactive: true
                     flickDeceleration: 1400
@@ -1224,184 +1226,113 @@ Item {
                             matrix: root.coverflowMatrix(cardItem.width, cardItem.height, cardItem.pRotateY, cardItem.pScale, cardItem.width * 1.48)
                         }
 
-                        // Soft diffused MultiEffect dual-neon halo behind center card
-                        Rectangle {
-                            id: haloShape
+                        readonly property real glowPad: 44
+                        readonly property real reflGap: 8
+                        readonly property real reflH: Math.min(48, Math.round(cardItem.height * 0.14))
+                        readonly property real bottomPad: Math.max(glowPad, reflGap + reflH + 12)
+                        readonly property real targetHaloOpacity: cardItem.isCenter ? root.haloSurge : 0.0
+                        property real animHaloOpacity: targetHaloOpacity
+                        Behavior on animHaloOpacity {
+                            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+                        }
+
+                        // Texture provider only — never layered, never flips source/sourceSize mid-slide
+                        Image {
+                            id: cardThumb
                             visible: false
-                            anchors.fill: parent
-                            anchors.margins: -10
-                            radius: 26
-                            gradient: Gradient {
-                                orientation: Gradient.Horizontal
-                                GradientStop { position: 0.0; color: Appearance.semantic.tertiary }
-                                GradientStop { position: 0.5; color: Appearance.semantic.primary }
-                                GradientStop { position: 1.0; color: Appearance.semantic.secondary }
-                            }
+                            asynchronous: true
+                            cache: true
+                            sourceSize: Qt.size(960, 540)
+                            source: root.thumbUrlFor(cardItem.modelData, true, root.thumbEpoch)
                         }
 
-                        MultiEffect {
-                            anchors.fill: haloShape
-                            source: haloShape
-                            blurEnabled: true
-                            blur: 1.0
-                            blurMax: 48
-                            autoPaddingEnabled: true
-                            opacity: cardItem.isCenter ? root.haloSurge : 0.0
-                            Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+                        // Single-pass GPU GLSL card: analytical halo + rounded SDF crop + dim + glint + border + reflection
+                        ShaderEffect {
+                            x: -cardItem.glowPad
+                            y: -cardItem.glowPad
+                            width: cardItem.width + cardItem.glowPad * 2
+                            height: cardItem.height + cardItem.glowPad + cardItem.bottomPad
+
+                            readonly property var source: cardThumb
+                            readonly property real cornerRadius: 17
+                            readonly property real borderWidth: cardItem.isCenter ? 2.0 : 1.0
+                            readonly property real dimAmount: cardItem.pDim
+                            readonly property real haloOpacity: cardItem.animHaloOpacity
+                            readonly property real sweepProgress: cardItem.isCenter ? root.sweepProgress : 1.0
+                            readonly property real reflOpacity: cardThumb.status === Image.Ready ? (cardItem.isCenter ? 0.34 : 0.20) : 0.0
+                            readonly property real reflGap: cardItem.reflGap
+                            readonly property real reflHeight: cardItem.reflH
+                            readonly property real hasTexture: cardThumb.status === Image.Ready ? 1.0 : 0.0
+                            readonly property real pad: cardItem.glowPad
+                            readonly property vector2d quadSize: Qt.vector2d(width, height)
+                            readonly property vector2d cardSize: Qt.vector2d(cardItem.width, cardItem.height)
+                            readonly property vector2d texSize: Qt.vector2d(Math.max(1, cardThumb.implicitWidth), Math.max(1, cardThumb.implicitHeight))
+                            readonly property color borderColor: cardItem.isCenter ? Appearance.semantic.primary : Appearance.glass.border
+                            readonly property color glowColorA: Appearance.semantic.tertiary
+                            readonly property color glowColorB: Appearance.semantic.primary
+                            readonly property color glowColorC: Appearance.semantic.secondary
+                            readonly property color glintColor: Qt.rgba(Appearance.semantic.tertiary.r, Appearance.semantic.tertiary.g, Appearance.semantic.tertiary.b, 0.85)
+                            readonly property color fallbackBg: Appearance.glass.panelBg
+
+                            fragmentShader: Qt.resolvedUrl("../../components/shaders/carousel_card.frag.qsb")
                         }
 
+                        // Placeholder icon while async thumbnail decodes
+                        MaterialSymbol {
+                            anchors.centerIn: parent
+                            visible: cardThumb.status !== Image.Ready
+                            text: cardItem.modelData.isVideo ? "movie" : "image"
+                            iconSize: 32
+                            color: Appearance.semantic.textMuted
+                        }
+
+                        // Video badge on live wallpapers
                         Rectangle {
-                            id: cardSurface
-                            anchors.fill: parent
-                            radius: 17
-                            color: Appearance.glass.cardBg
-                            border.width: cardItem.isCenter ? 2 : 1
-                            border.color: cardItem.isCenter ? Appearance.semantic.primary : Appearance.glass.border
-                            clip: true
-
-                            Image {
-                                id: cardThumb
-                                anchors.fill: parent
-                                anchors.margins: cardItem.isCenter ? 2 : 1
-                                asynchronous: true
-                                cache: true
-                                fillMode: Image.PreserveAspectCrop
-                                sourceSize.width: Math.abs(cardItem.pRotateY) <= 8 ? 1600 : 400
-                                source: root.thumbUrlFor(cardItem.modelData, Math.abs(cardItem.pRotateY) <= 8, root.thumbEpoch)
-                                layer.enabled: true
-                                layer.effect: OpacityMask {
-                                    maskSource: Rectangle {
-                                        width: cardThumb.width
-                                        height: cardThumb.height
-                                        radius: cardItem.isCenter ? 15 : 16
-                                    }
-                                }
+                            visible: Boolean(cardItem.modelData.isVideo)
+                            anchors {
+                                top: parent.top
+                                left: parent.left
+                                margins: 12
                             }
+                            height: 22
+                            width: vidTagRow.implicitWidth + 12
+                            radius: 7
+                            color: Appearance.glass.popoverBg
+                            border.width: 1
+                            border.color: Appearance.glass.border
 
-                            // Placeholder while async thumbnail renders
-                            Rectangle {
-                                anchors.fill: cardThumb
-                                radius: 15
-                                visible: cardThumb.status !== Image.Ready
-                                color: Appearance.glass.panelBg
-
+                            Row {
+                                id: vidTagRow
+                                anchors.centerIn: parent
+                                spacing: 4
                                 MaterialSymbol {
-                                    anchors.centerIn: parent
-                                    text: cardItem.modelData.isVideo ? "movie" : "image"
-                                    iconSize: 32
-                                    color: Appearance.semantic.textMuted
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "play_circle"
+                                    iconSize: 13
+                                    color: Appearance.semantic.primary
                                 }
-                            }
-
-                            // Cyber glint sweep across newly settled center card
-                            Rectangle {
-                                visible: cardItem.isCenter && root.sweepProgress < 0.99
-                                x: (root.sweepProgress * (cardSurface.width + 260)) - 180
-                                y: -60
-                                width: 120
-                                height: cardSurface.height + 120
-                                rotation: 22
-                                opacity: (1.0 - root.sweepProgress) * 0.42
-                                gradient: Gradient {
-                                    orientation: Gradient.Horizontal
-                                    GradientStop { position: 0.0; color: "transparent" }
-                                    GradientStop { position: 0.5; color: Qt.rgba(Appearance.semantic.tertiary.r, Appearance.semantic.tertiary.g, Appearance.semantic.tertiary.b, 0.55) }
-                                    GradientStop { position: 1.0; color: "transparent" }
-                                }
-                            }
-
-                            // Depth shading overlay on angled side/outer cards
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: 17
-                                visible: cardItem.pDim > 0.01
-                                color: "#000000"
-                                opacity: cardItem.pDim
-                            }
-
-                            // Video badge on live wallpapers
-                            Rectangle {
-                                visible: Boolean(cardItem.modelData.isVideo)
-                                anchors {
-                                    top: parent.top
-                                    left: parent.left
-                                    margins: 12
-                                }
-                                height: 22
-                                width: vidTagRow.implicitWidth + 12
-                                radius: 7
-                                color: Appearance.glass.popoverBg
-                                border.width: 1
-                                border.color: Appearance.glass.border
-
-                                Row {
-                                    id: vidTagRow
-                                    anchors.centerIn: parent
-                                    spacing: 4
-                                    MaterialSymbol {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: "play_circle"
-                                        iconSize: 13
-                                        color: Appearance.semantic.primary
-                                    }
-                                    StyledText {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: cardItem.modelData.durationSec > 0 ? `MP4 · ${Math.round(cardItem.modelData.durationSec)}s` : "VIDEO"
-                                        font.family: Appearance.font.family.monospace
-                                        font.pixelSize: 10
-                                        font.weight: Font.Bold
-                                        color: Appearance.semantic.textPrimary
-                                    }
-                                }
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    if (cardItem.isCenter) {
-                                        root.applySelected();
-                                    } else {
-                                        root.currentIndex = cardItem.index;
-                                        carouselView.currentIndex = cardItem.index;
-                                    }
-                                    root.forceActiveFocus();
+                                StyledText {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: cardItem.modelData.durationSec > 0 ? `MP4 · ${Math.round(cardItem.modelData.durationSec)}s` : "VIDEO"
+                                    font.family: Appearance.font.family.monospace
+                                    font.pixelSize: 10
+                                    font.weight: Font.Bold
+                                    color: Appearance.semantic.textPrimary
                                 }
                             }
                         }
 
-                        // Glossy 3D floor reflection inheriting cardItem's exact perspective matrix
-                        Item {
-                            id: reflectionBox
-                            visible: cardThumb.status === Image.Ready
-                            x: 0
-                            y: cardSurface.height + 8
-                            width: cardSurface.width
-                            height: Math.min(48, Math.round(cardSurface.height * 0.14))
-                            opacity: cardItem.isCenter ? 0.34 : 0.20
-
-                            ShaderEffectSource {
-                                id: reflSource
-                                anchors.fill: parent
-                                sourceItem: cardThumb
-                                sourceRect: Qt.rect(0, Math.round(cardThumb.height * 0.72), cardThumb.width, Math.round(cardThumb.height * 0.28))
-                                transform: Scale {
-                                    origin.y: reflSource.height * 0.5
-                                    yScale: -1
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (cardItem.isCenter) {
+                                    root.applySelected();
+                                } else {
+                                    root.currentIndex = cardItem.index;
+                                    carouselView.currentIndex = cardItem.index;
                                 }
-                                layer.enabled: true
-                                layer.effect: OpacityMask {
-                                    maskSource: Rectangle {
-                                        width: reflectionBox.width
-                                        height: reflectionBox.height
-                                        radius: 14
-                                        gradient: Gradient {
-                                            GradientStop { position: 0.0; color: "#aaffffff" }
-                                            GradientStop { position: 0.75; color: "#22ffffff" }
-                                            GradientStop { position: 1.0; color: "transparent" }
-                                        }
-                                    }
-                                }
+                                root.forceActiveFocus();
                             }
                         }
                     }

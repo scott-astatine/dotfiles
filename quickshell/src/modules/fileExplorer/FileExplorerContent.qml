@@ -1969,9 +1969,9 @@ Item {
     VaporTransitionContainer {
         id: vaporFx
         anchors.fill: parent
-        openDuration: 720
-        closeDuration: 640
-        enableRipples: true
+        openDuration: Math.round((Config.options?.appearance?.animations?.panelOpenDuration ?? 680) * (Config.options?.appearance?.animations?.speedScale ?? 1.0))
+        closeDuration: Math.round((Config.options?.appearance?.animations?.panelCloseDuration ?? 560) * (Config.options?.appearance?.animations?.speedScale ?? 1.0))
+        enableRipples: (Config.options?.appearance?.animations?.enabled ?? true) && (Config.options?.appearance?.animations?.panelRipplesEnabled ?? true)
         glowCoreColor: explorerTheme.borderCyan
         glowEdgeColor: explorerTheme.borderViolet
         onDismissStarted: root.dismissStarted()

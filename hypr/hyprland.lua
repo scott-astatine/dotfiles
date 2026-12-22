@@ -253,9 +253,21 @@ hl.window_rule({
 })
 
 hl.window_rule({
+	name = "zen-workspace-3",
+	match = { class = "^(chrome|google-chrome-unstable)$" },
+	workspace = "3",
+})
+
+hl.window_rule({
 	name = "discord-workspace-4",
 	match = { class = "^(discord|Discord|discord-canary)$" },
 	workspace = "4 silent",
+})
+
+hl.window_rule({
+	name = "spotify-workspace-5",
+	match = { class = "^(spotify|Spotify)$" },
+	workspace = "5",
 })
 
 -- Keep ChatGPT's transparent voice surface free of compositor effects.

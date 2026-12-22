@@ -372,16 +372,18 @@ Singleton {
         }
     }
 
-    function regenerateCursor(): void {
+    function regenerateCursor(styleOverride = ""): void {
         if (Directories.isGreeterMode) return;
         const script = `${FileUtils.trimFileProtocol(Directories.scriptPath)}/cursor/generate_cursor.py`;
-        Quickshell.execDetached(["python3", script, "--force"]);
+        const style = (styleOverride || Config.options?.appearance?.cursor?.style || "valkyrie").toString();
+        Quickshell.execDetached(["python3", script, "--force", "--style", style]);
     }
 
     function applyCursorSize(sizePx: int): void {
         if (Directories.isGreeterMode) return;
         const sz = Math.max(16, Math.min(96, Math.round(sizePx)));
         Quickshell.execDetached(["hyprctl", "setcursor", "Cockpit-HUD", `${sz}`]);
+        Quickshell.execDetached(["gsettings", "set", "org.gnome.desktop.interface", "cursor-size", `${sz}`]);
     }
 
     Connections {
@@ -394,6 +396,10 @@ Singleton {
             if (!Config.ready) return;
             if (Config.options.appearance.cursor.themeSync)
                 root.regenerateCursor();
+        }
+        function onStyleChanged() {
+            if (!Config.ready) return;
+            root.regenerateCursor(Config.options.appearance.cursor.style);
         }
     }
 

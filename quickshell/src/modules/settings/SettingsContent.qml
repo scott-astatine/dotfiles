@@ -17,14 +17,16 @@ import QtQuick.Shapes
 VaporTransitionContainer {
     id: root
 
-    openDuration: 620
-    closeDuration: 520
+    openDuration: Math.round((Config.options?.appearance?.animations?.panelOpenDuration ?? 680) * (Config.options?.appearance?.animations?.speedScale ?? 1.0))
+    closeDuration: Math.round((Config.options?.appearance?.animations?.panelCloseDuration ?? 560) * (Config.options?.appearance?.animations?.speedScale ?? 1.0))
     startDelayMs: 25
-    enableRipples: true
+    enableRipples: (Config.options?.appearance?.animations?.enabled ?? true) && (Config.options?.appearance?.animations?.panelRipplesEnabled ?? true)
     glowCoreColor: hudTheme.accent
     glowEdgeColor: hudTheme.secondary
 
     signal launchToolRequested(string targetTool)
+    signal dragBegin(real gx, real gy)
+    signal dragUpdate(real gx, real gy)
 
     property int currentTab: 0
     property string filterQuery: ""
@@ -38,11 +40,12 @@ VaporTransitionContainer {
 
     readonly property var tabs: [
         { id: "profile", label: Translation.tr("Profile & Theme"), icon: "tune", shortcut: "1" },
-        { id: "shell", label: Translation.tr("Bar, Dock & HUDs"), icon: "space_dashboard", shortcut: "2" },
-        { id: "system", label: Translation.tr("Audio, Power & Net"), icon: "memory", shortcut: "3" },
-        { id: "keybinds", label: Translation.tr("Keybindings"), icon: "keyboard", shortcut: "4" },
-        { id: "autostart", label: Translation.tr("Autostart Apps"), icon: "rocket_launch", shortcut: "5" },
-        { id: "about", label: Translation.tr("System Info"), icon: "info", shortcut: "6" }
+        { id: "shell", label: Translation.tr("Bar & HUDs"), icon: "space_dashboard", shortcut: "2" },
+        { id: "animations", label: Translation.tr("Animations"), icon: "animation", shortcut: "3" },
+        { id: "system", label: Translation.tr("Audio, Power & Net"), icon: "memory", shortcut: "4" },
+        { id: "keybinds", label: Translation.tr("Keybindings"), icon: "keyboard", shortcut: "5" },
+        { id: "autostart", label: Translation.tr("Autostart Apps"), icon: "rocket_launch", shortcut: "6" },
+        { id: "about", label: Translation.tr("System Info"), icon: "info", shortcut: "7" }
     ]
 
     function selectTab(idx) {
@@ -120,12 +123,28 @@ VaporTransitionContainer {
             } else if (event.key === Qt.Key_Slash || ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_F)) {
                 root.focusSearch();
                 event.accepted = true;
-            } else if (!searchField.activeFocus && event.key >= Qt.Key_1 && event.key <= Qt.Key_6) {
+            } else if (!searchField.activeFocus && event.key >= Qt.Key_1 && event.key <= Qt.Key_7) {
                 root.selectTab(event.key - Qt.Key_1);
                 event.accepted = true;
-            } else if ((event.modifiers & Qt.ControlModifier) && event.key >= Qt.Key_1 && event.key <= Qt.Key_6) {
+            } else if ((event.modifiers & Qt.ControlModifier) && event.key >= Qt.Key_1 && event.key <= Qt.Key_7) {
                 root.selectTab(event.key - Qt.Key_1);
                 event.accepted = true;
+            }
+        }
+
+        // Drag Settings smoothly in stationary fullscreen coordinate space
+        MouseArea {
+            anchors.fill: parent
+            z: -1
+            onPressed: mouse => {
+                const p = mapToItem(null, mouse.x, mouse.y);
+                root.dragBegin(p.x, p.y);
+            }
+            onPositionChanged: mouse => {
+                if (pressed) {
+                    const p = mapToItem(null, mouse.x, mouse.y);
+                    root.dragUpdate(p.x, p.y);
+                }
             }
         }
 
@@ -152,10 +171,30 @@ VaporTransitionContainer {
                     }
                     spacing: 12
 
-                    // Header Emblem + Brand
-                    RowLayout {
+                    // Header Emblem + Brand (drag handle for floating window)
+                    Item {
                         Layout.fillWidth: true
-                        spacing: 10
+                        implicitHeight: brandRow.implicitHeight
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                            onPressed: mouse => {
+                                const p = mapToItem(null, mouse.x, mouse.y);
+                                root.dragBegin(p.x, p.y);
+                            }
+                            onPositionChanged: mouse => {
+                                if (pressed) {
+                                    const p = mapToItem(null, mouse.x, mouse.y);
+                                    root.dragUpdate(p.x, p.y);
+                                }
+                            }
+                        }
+
+                        RowLayout {
+                            id: brandRow
+                            anchors.fill: parent
+                            spacing: 10
 
                         Item {
                             implicitWidth: 28
@@ -202,6 +241,7 @@ VaporTransitionContainer {
                                 elide: Text.ElideRight
                             }
                         }
+                    }
                     }
 
                     Rectangle {
@@ -301,7 +341,7 @@ VaporTransitionContainer {
                     // Keybind Legend Footer inside rail
                     Text {
                         Layout.fillWidth: true
-                        text: "[ Tab ] Cycle  ·  [ / ] Filter\n[ 1-6 ] Jump   ·  [ Esc ] Close"
+                        text: "[ Tab ] Cycle  ·  [ / ] Filter\n[ 1-7 ] Jump   ·  [ Esc ] Close"
                         font.family: root.hudTheme.monoFont
                         font.pixelSize: 10
                         lineHeight: 1.35
@@ -479,22 +519,21 @@ VaporTransitionContainer {
                                 filterQuery: root.filterQuery
                             }
 
-                            SettingsSystemPage {
+                            SettingsAnimationsPage {
                                 anchors.fill: parent
                                 visible: root.currentTab === 2
                                 theme: root.hudTheme
                                 filterQuery: root.filterQuery
                             }
 
-                            SettingsKeybindsPage {
+                            SettingsSystemPage {
                                 anchors.fill: parent
                                 visible: root.currentTab === 3
                                 theme: root.hudTheme
-                                reader: hyprReader
                                 filterQuery: root.filterQuery
                             }
 
-                            SettingsAutostartPage {
+                            SettingsKeybindsPage {
                                 anchors.fill: parent
                                 visible: root.currentTab === 4
                                 theme: root.hudTheme
@@ -502,10 +541,19 @@ VaporTransitionContainer {
                                 filterQuery: root.filterQuery
                             }
 
-                            SettingsAboutPage {
+                            SettingsAutostartPage {
                                 anchors.fill: parent
                                 visible: root.currentTab === 5
                                 theme: root.hudTheme
+                                reader: hyprReader
+                                filterQuery: root.filterQuery
+                            }
+
+                            SettingsAboutPage {
+                                anchors.fill: parent
+                                visible: root.currentTab === 6
+                                theme: root.hudTheme
+                                filterQuery: root.filterQuery
                             }
                         }
                     }

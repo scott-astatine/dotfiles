@@ -454,7 +454,7 @@ Singleton {
     }
 
     sizes: QtObject {
-        property real baseBarHeight: 49
+        property real baseBarHeight: Math.max(36, Math.min(72, Config.options?.bar?.height ?? 49))
         property real barHeight: Config.options.bar.cornerStyle === 1 ? 
             (baseBarHeight + root.sizes.hyprlandGapsOut * 2) : baseBarHeight
         property real barCenterSideModuleWidth: Config.options?.bar.verbose ? 360 : 140

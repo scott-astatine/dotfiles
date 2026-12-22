@@ -25,6 +25,10 @@ Item {
     property real _glitchProgress: 0.0
     property real _glitchSeed: 1.0
 
+    readonly property real _animScale: Config.options?.appearance?.animations?.speedScale ?? 1.0
+    readonly property int _openDur: Math.max(80, Math.round((Config.options?.appearance?.animations?.sidebarOpenDuration ?? 460) * _animScale))
+    readonly property int _closeDur: Math.max(80, Math.round((Config.options?.appearance?.animations?.sidebarCloseDuration ?? 360) * _animScale))
+
     default property alias contentData: glitchHost.data
 
     readonly property bool isBusyTransitioning: vaporFx.transitionShaderActive || _reveal3d < 0.99 || root.closing
@@ -114,7 +118,7 @@ Item {
         property: "_reveal3d"
         from: 0.0
         to: 1.0
-        duration: 480
+        duration: Math.max(80, Math.round(root._openDur * (480 / 460)))
         easing.type: Easing.OutBack
         easing.overshoot: 0.52
     }
@@ -124,7 +128,7 @@ Item {
         target: root
         property: "_reveal3d"
         to: 0.0
-        duration: 360
+        duration: root._closeDur
         easing.type: Easing.InCubic
     }
 
@@ -134,7 +138,7 @@ Item {
         property: "_glitchProgress"
         from: 0.0
         to: 1.0
-        duration: 300
+        duration: Math.max(80, Math.round(300 * root._animScale))
         easing.type: Easing.Linear
         onFinished: root._glitchProgress = 0.0
     }
@@ -165,10 +169,10 @@ Item {
             id: vaporFx
             anchors.fill: parent
             autoStart: false
-            openDuration: 460
-            closeDuration: 360
-            rippleOpenDuration: 460
-            rippleCloseDuration: 360
+            openDuration: root._openDur
+            closeDuration: root._closeDur
+            rippleOpenDuration: root._openDur
+            rippleCloseDuration: root._closeDur
             startDelayMs: 0
             enableRipples: false
             glowCoreColor: root.theme.accentPrimary

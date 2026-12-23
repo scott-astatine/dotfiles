@@ -20,6 +20,21 @@ fi
 TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
 [[ -d "$TARGET_HOME" ]] || { echo "Error: Could not resolve home directory for $TARGET_USER." >&2; exit 1; }
 
+LOCAL_GREETD_CONFIG="$SCRIPT_DIR/config.toml"
+GREETD_CONFIG_TEMPLATE="$SCRIPT_DIR/config.toml.example"
+if [[ ! -f "$LOCAL_GREETD_CONFIG" ]]; then
+    if [[ -f /etc/greetd/config.toml ]]; then
+        runuser -u "$TARGET_USER" -- cp -- /etc/greetd/config.toml "$LOCAL_GREETD_CONFIG"
+        echo ":: Preserved existing /etc/greetd/config.toml as $LOCAL_GREETD_CONFIG"
+    elif [[ -f "$GREETD_CONFIG_TEMPLATE" ]]; then
+        runuser -u "$TARGET_USER" -- cp -- "$GREETD_CONFIG_TEMPLATE" "$LOCAL_GREETD_CONFIG"
+        echo ":: Seeded $LOCAL_GREETD_CONFIG from template"
+    else
+        echo "Error: Neither a local greetd config nor its template exists." >&2
+        exit 1
+    fi
+fi
+
 command -v greetd >/dev/null 2>&1 || { echo "Error: greetd is not installed (install with: pacman -S greetd)." >&2; exit 1; }
 command -v Hyprland >/dev/null 2>&1 || { echo "Error: Hyprland is not installed." >&2; exit 1; }
 command -v start-hyprland >/dev/null 2>&1 || { echo "Error: start-hyprland is not installed." >&2; exit 1; }
@@ -66,7 +81,7 @@ runuser -u "$TARGET_USER" -- env XDG_RUNTIME_DIR="$VERIFY_RUNTIME_DIR" \
     Hyprland --verify-config -c "$STAGED_HYPRLAND_CONFIG"
 
 backup_if_exists /etc/greetd/config.toml
-install -m 644 "$SCRIPT_DIR/config.toml" /etc/greetd/config.toml
+install -m 644 "$LOCAL_GREETD_CONFIG" /etc/greetd/config.toml
 backup_if_exists /etc/greetd/hyprland.lua
 install -m 644 "$STAGED_HYPRLAND_CONFIG" /etc/greetd/hyprland.lua
 rm -f /etc/greetd/hyprland.conf

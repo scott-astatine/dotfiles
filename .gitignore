@@ -4,3 +4,4 @@ __pycache__/
 quickshell/graphify-out/
 hypr/colors.conf
 quickshell/config.json
+greetd/config.toml

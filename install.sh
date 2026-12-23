@@ -5,6 +5,7 @@ readonly MIN_HYPRLAND_LUA_VERSION="0.55.0"
 readonly GOOGLE_SANS_FLEX_VERSION="v4.007"
 readonly GOOGLE_SANS_FLEX_SHA256="b7375131bffc5eaaebeb65c69529ba10e7f7a9962b913488f6ef35c432ce19c9"
 readonly DOTFILES_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+readonly USER_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}"
 
 PACKAGES=(
     # Hyprland compositor and the companion utilities used by these configs.
@@ -26,6 +27,47 @@ PACKAGES=(
 )
 
 AUR_PACKAGES=(otf-space-grotesk ttf-readex-pro ttf-nanum mpvpaper)
+
+WITH_GREETD=false
+REFRESH_LOCAL_CONFIG=false
+
+usage() {
+    cat <<'EOF'
+Usage: ./install.sh [OPTIONS]
+
+Options:
+  --with-greetd             Install and configure the Quickshell greetd login screen.
+  --refresh-local-config    Replace local config.json, colors.conf, and greetd/config.toml
+                            from their tracked .example templates. Existing files are
+                            backed up under ~/.local/state/dotfiles/config-backups/.
+  -h, --help                Show this help.
+
+Local configuration files are seeded from templates only when missing. Normal installs
+and updates preserve existing local values. Tracked Quickshell source files continue to
+update with the repository.
+EOF
+}
+
+while (($#)); do
+    case "$1" in
+        --with-greetd)
+            WITH_GREETD=true
+            ;;
+        --refresh-local-config)
+            REFRESH_LOCAL_CONFIG=true
+            ;;
+        -h|--help)
+            usage
+            exit 0
+            ;;
+        *)
+            printf 'Unknown option: %s\n' "$1" >&2
+            usage >&2
+            exit 2
+            ;;
+    esac
+    shift
+done
 
 die() {
     printf 'Error: %s\n' "$*" >&2
@@ -166,20 +208,70 @@ link_path() {
     printf 'Linked: %s -> %s\n' "$destination" "$source"
 }
 
-# Seed runtime-generated configs from templates on first install without overwriting existing files.
-if [[ ! -e "$DOTFILES_DIR/hypr/colors.conf" && -f "$DOTFILES_DIR/hypr/colors.conf.example" ]]; then
-    cp -- "$DOTFILES_DIR/hypr/colors.conf.example" "$DOTFILES_DIR/hypr/colors.conf"
-    printf 'Seeded %s/hypr/colors.conf from template.\n' "$DOTFILES_DIR"
-fi
-if [[ ! -e "$DOTFILES_DIR/quickshell/config.json" && -f "$DOTFILES_DIR/quickshell/config.json.example" ]]; then
-    cp -- "$DOTFILES_DIR/quickshell/config.json.example" "$DOTFILES_DIR/quickshell/config.json"
-    printf 'Seeded %s/quickshell/config.json from template.\n' "$DOTFILES_DIR"
-fi
+preserve_existing_local_config() {
+    local old_path="$1"
+    local local_path="$2"
+    local label="$3"
 
-link_path "$DOTFILES_DIR/quickshell" "$HOME/.config/quickshell"
-link_path "$DOTFILES_DIR/hypr" "$HOME/.config/hypr"
-link_path "$DOTFILES_DIR/kitty/kitty.conf" "$HOME/.config/kitty/kitty.conf"
-link_path "$DOTFILES_DIR/fish/config.fish" "$HOME/.config/fish/config.fish"
+    # An existing config may live in a real ~/.config directory or in a symlink to
+    # a previous checkout. Bring it into the new checkout before link_path backs it up.
+    if [[ -f "$old_path" && ! -e "$local_path" ]]; then
+        mkdir -p -- "$(dirname -- "$local_path")"
+        cp -a -- "$old_path" "$local_path"
+        printf 'Preserved existing %s as %s\n' "$label" "$local_path"
+    fi
+}
+
+seed_local_config() {
+    local template="$1"
+    local destination="$2"
+    local label="$3"
+    local backup_root="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/config-backups"
+    local backup_dir stamp temp_path
+
+    [[ -f "$template" ]] || die "Missing local config template: $template"
+    if [[ -e "$destination" || -L "$destination" ]]; then
+        if [[ "$REFRESH_LOCAL_CONFIG" != true ]]; then
+            printf 'Preserving local %s: %s\n' "$label" "$destination"
+            return
+        fi
+
+        stamp="$(date +%Y%m%d-%H%M%S)"
+        backup_dir="$backup_root/$stamp"
+        mkdir -p -- "$backup_dir"
+        cp -a -- "$destination" "$backup_dir/$label"
+        printf 'Backed up %s -> %s\n' "$destination" "$backup_dir/$label"
+    else
+        printf 'Seeding local %s from template.\n' "$label"
+    fi
+
+    mkdir -p -- "$(dirname -- "$destination")"
+    temp_path="$(mktemp "${destination}.tmp.XXXXXX")"
+    cp -- "$template" "$temp_path"
+    chmod --reference="$template" "$temp_path"
+    mv -f -- "$temp_path" "$destination"
+}
+
+# Migrate local files from an existing config directory or an older checkout
+# before replacing those directories with links to this checkout.
+preserve_existing_local_config \
+    "$USER_CONFIG_DIR/quickshell/config.json" "$DOTFILES_DIR/quickshell/config.json" "quickshell-config.json"
+preserve_existing_local_config \
+    "$USER_CONFIG_DIR/hypr/colors.conf" "$DOTFILES_DIR/hypr/colors.conf" "hypr-colors.conf"
+preserve_existing_local_config \
+    "/etc/greetd/config.toml" "$DOTFILES_DIR/greetd/config.toml" "greetd-config.toml"
+
+seed_local_config "$DOTFILES_DIR/quickshell/config.json.example" \
+    "$DOTFILES_DIR/quickshell/config.json" "quickshell-config.json"
+seed_local_config "$DOTFILES_DIR/hypr/colors.conf.example" \
+    "$DOTFILES_DIR/hypr/colors.conf" "hypr-colors.conf"
+seed_local_config "$DOTFILES_DIR/greetd/config.toml.example" \
+    "$DOTFILES_DIR/greetd/config.toml" "greetd-config.toml"
+
+link_path "$DOTFILES_DIR/quickshell" "$USER_CONFIG_DIR/quickshell"
+link_path "$DOTFILES_DIR/hypr" "$USER_CONFIG_DIR/hypr"
+link_path "$DOTFILES_DIR/kitty/kitty.conf" "$USER_CONFIG_DIR/kitty/kitty.conf"
+link_path "$DOTFILES_DIR/fish/config.fish" "$USER_CONFIG_DIR/fish/config.fish"
 link_path "$DOTFILES_DIR/quickshell/src/scripts/wallpaper/setwallpaper.sh" "$HOME/.local/bin/setwall"
 link_path "$DOTFILES_DIR/quickshell/src/scripts/wallpaper/shufflewallpaper" "$HOME/.local/bin/shufflewallpaper"
 
@@ -191,7 +283,7 @@ python -m venv --system-site-packages "$HOME/.local/share/quickshell-venv"
 # Build initial theme-synced Cockpit-HUD cursor pack (Hyprcursor + Xcursor)
 python3 "$DOTFILES_DIR/quickshell/src/scripts/cursor/generate_cursor.py" --force --no-reload
 
-if [[ "${1:-}" == "--with-greetd" ]]; then
+if [[ "$WITH_GREETD" == true ]]; then
     run_privileged pacman -S --needed greetd
     run_privileged bash "$DOTFILES_DIR/greetd/install-greetd.sh"
 fi
@@ -210,7 +302,7 @@ printf 'Note: tmux configs are not managed by this script. For a first install, 
 printf '  ln -s "%s/tmux/.tmux.conf" "$HOME/.tmux.conf"\n' "$DOTFILES_DIR"
 printf '  ln -s "%s/tmux/.tmux-manage" "$HOME/.tmux-manage"\n' "$DOTFILES_DIR"
 printf '  cp "%s/tmux/.tmux-colors.conf" "$HOME/.tmux-colors.conf"\n' "$DOTFILES_DIR"
-if [[ "${1:-}" != "--with-greetd" ]]; then
+if [[ "$WITH_GREETD" != true ]]; then
     printf 'Optional: run `sudo %s/greetd/install-greetd.sh` to replace SDDM with the Quickshell greetd login screen.\n' "$DOTFILES_DIR"
 fi
 printf 'Optional bindings for Spotify, Discord, Antigravity, and Zen Browser assume those apps are installed separately.\n'

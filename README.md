@@ -36,9 +36,13 @@ cd ~/dotfiles
 ./install.sh
 ```
 
+`quickshell/config.json`, `hypr/colors.conf`, and `greetd/config.toml` are local settings. Their tracked `*.example` templates provide defaults, while the installer preserves existing files when you update. On a first install, it imports Quickshell and Hyprland settings from the existing config directory and imports an existing `/etc/greetd/config.toml` when installing greetd. To intentionally replace local settings with the repository defaults, run `./install.sh --refresh-local-config`; it saves copies under `~/.local/state/dotfiles/config-backups/` first. Add `--with-greetd` to install the greetd service as part of the same run.
+
+The installer updates the repository-managed Quickshell source through its normal symlink, while the ignored `quickshell/config.json` remains yours to customize.
+
 What [`install.sh`](file:///home/scott/Projects/remote-repos/dotfiles/install.sh) does:
 1. Installs required Pacman & AUR packages plus **Google Sans Flex** (checksum-verified).
-2. Backs up existing configs and symlinks `quickshell/`, `hypr/`, `kitty/`, `fish/`, `tmux/`, `setwall`, and `shufflewallpaper`.
+2. Preserves existing local settings, backs up config destinations, and symlinks `quickshell/`, `hypr/`, `kitty/`, `fish/`, `setwall`, and `shufflewallpaper`.
 3. Initializes `quickshell-venv` (`~/.local/share/quickshell-venv`) and enables `NetworkManager`, `bluetooth`, and PipeWire user sockets.
 4. Notes optional `i2c` group setup for external DDC/CI monitor brightness (`ddcutil`).
 

@@ -169,10 +169,10 @@ Item {
             } else if (event.key === Qt.Key_Q && !shift) {
                 GlobalStates.sidebarRightOpen = false;
                 event.accepted = true;
-            } else if (event.key === Qt.Key_F8 || (event.key === Qt.Key_W && !shift)) {
+            } else if (event.key === Qt.Key_W && !shift) {
                 root.openConnectivity("wifi");
                 event.accepted = true;
-            } else if (event.key === Qt.Key_B && !shift) {
+            } else if (event.key === Qt.Key_F8 || (event.key === Qt.Key_B && !shift)) {
                 root.openConnectivity("bluetooth");
                 event.accepted = true;
             } else if (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal) {
@@ -459,8 +459,8 @@ Item {
 
                         Repeater {
                             model: [
-                                { k: "w / F8", d: "Open Wi-Fi Hub" },
-                                { k: "b", d: "Open Bluetooth Hub" },
+                                { k: "w / Alt+Shift+O", d: "Open Wi-Fi HUD" },
+                                { k: "b / F8", d: "Open Bluetooth HUD" },
                                 { k: "+ / -", d: "Adjust Audio Volume" },
                                 { k: "M / m", d: "Mute Output / Mic" },
                                 { k: "n", d: "Toggle Night Light" },

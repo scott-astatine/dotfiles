@@ -21,16 +21,24 @@ Singleton {
     property var decodedImages: ({})   // id -> "file:///.../id.ext"
     property var metaMap: ({})         // id -> { copiedAt: ms }
     property string activeDecodedTextId: ""
+    property string activeDecodedTextLoadedId: ""
     property string activeDecodedText: ""
 
     property bool _metaLoaded: false
     property bool _initialListLoaded: false
     property bool _clipboardTriggeredRefresh: false
+    property bool _refreshPending: false
     property int _lastKnownMaxId: 0
     property var _imageQueue: []
     property string _decodingId: ""
     property string _decodingPath: ""
-    property string _pendingTextDecodeId: ""
+    property string _runningTextDecodeId: ""
+    property string _lastDecodedTextOutput: ""
+    property string _queuedTextEntry: ""
+    property string _pendingSaveText: ""
+    property string _pendingSaveOldEntry: ""
+
+    signal entrySaved(string newText)
 
     function shouldBlurEntry(entriesList, index) {
         return false;
@@ -280,16 +288,35 @@ Singleton {
         const id = entryId(rawEntry);
         if (!id || entryIsImage(rawEntry)) {
             root.activeDecodedTextId = id;
+            root.activeDecodedTextLoadedId = "";
             root.activeDecodedText = "";
+            root._queuedTextEntry = "";
             return;
         }
-        if (root.activeDecodedTextId === id && root.activeDecodedText !== "")
+        if (root.activeDecodedTextId === id && root.activeDecodedTextLoadedId === id)
             return;
-        root._pendingTextDecodeId = id;
+
         root.activeDecodedTextId = id;
+        root.activeDecodedTextLoadedId = "";
         root.activeDecodedText = entryBody(rawEntry);
+
+        if (textDecodeProc.running) {
+            root._queuedTextEntry = rawEntry;
+            return;
+        }
+
+        root._startTextDecode(rawEntry);
+    }
+
+    function _startTextDecode(rawEntry) {
+        const id = entryId(rawEntry);
+        if (!id || entryIsImage(rawEntry))
+            return;
+        root._queuedTextEntry = "";
+        root._runningTextDecodeId = id;
+        root._lastDecodedTextOutput = "";
         if (root.cliphistBinary.includes("cliphist")) {
-            textDecodeProc.command = ["bash", "-c", `printf '%s' "$1" | "${root.cliphistBinary}" decode`, "decode-txt", rawEntry];
+            textDecodeProc.command = ["bash", "-c", 'printf \'%s\' "$1" | "$2" decode', "decode-txt", rawEntry, root.cliphistBinary];
         } else {
             textDecodeProc.command = [root.cliphistBinary, "decode", id];
         }
@@ -297,6 +324,11 @@ Singleton {
     }
 
     function refresh() {
+        if (readProc.running) {
+            root._refreshPending = true;
+            return;
+        }
+        root._refreshPending = false;
         readProc.buffer = [];
         readProc.running = true;
     }
@@ -337,7 +369,24 @@ Singleton {
             delete nextMap[id];
             root.decodedImages = nextMap;
         }
+        if (id && root.activeDecodedTextId === id) {
+            root.activeDecodedTextId = "";
+            root.activeDecodedTextLoadedId = "";
+            root.activeDecodedText = "";
+        }
         deleteProc.deleteEntry(entry);
+    }
+
+    function updateTextEntry(rawEntry, newText, replaceOriginal = true) {
+        if (!rawEntry || editSaveProc.running)
+            return false;
+        const payload = String(newText ?? "");
+        root._pendingSaveText = payload;
+        root._pendingSaveOldEntry = replaceOriginal ? rawEntry : "";
+        editSaveProc.command = ["wl-copy"];
+        editSaveProc.stdinEnabled = true;
+        editSaveProc.running = true;
+        return true;
     }
 
     function wipe() {
@@ -355,7 +404,7 @@ Singleton {
         const now = Date.now();
         let changed = false;
 
-        // Track current max id seen
+        // Track current max id seen (listEntries is already sorted descending)
         let maxId = 0;
         const activeIds = {};
         for (let i = 0; i < listEntries.length; i++) {
@@ -364,17 +413,32 @@ Singleton {
             activeIds[idStr] = true;
             const numId = parseInt(idStr, 10) || 0;
             if (numId > maxId) maxId = numId;
-
-            if ((root._initialListLoaded || root._clipboardTriggeredRefresh) && numId > root._lastKnownMaxId && !nextMeta[idStr]) {
-                nextMeta[idStr] = { copiedAt: now };
-                changed = true;
-            }
         }
 
-        if (maxId > root._lastKnownMaxId)
+        if (!root._initialListLoaded) {
+            // Establish baseline without bulk-stamping old history entries
             root._lastKnownMaxId = maxId;
-        root._initialListLoaded = true;
-        root._clipboardTriggeredRefresh = false;
+            root._initialListLoaded = true;
+            root._clipboardTriggeredRefresh = false;
+        } else {
+            const idJump = maxId - root._lastKnownMaxId;
+            if (idJump > 0) {
+                for (let i = 0; i < listEntries.length; i++) {
+                    const idStr = entryId(listEntries[i]);
+                    if (!idStr) continue;
+                    const numId = parseInt(idStr, 10) || 0;
+                    if (numId <= root._lastKnownMaxId) break;
+                    // Guard against bulk-stamping a huge gap of pre-existing history
+                    if (idJump > 10 && i > 0) break;
+                    if (!nextMeta[idStr]) {
+                        nextMeta[idStr] = { copiedAt: now };
+                        changed = true;
+                    }
+                }
+                root._lastKnownMaxId = maxId;
+            }
+            root._clipboardTriggeredRefresh = false;
+        }
 
         // Prune meta entries no longer present in cliphist
         const keys = Object.keys(nextMeta);
@@ -411,22 +475,95 @@ Singleton {
         id: textDecodeProc
         stdout: StdioCollector {
             onStreamFinished: {
-                if (root.activeDecodedTextId === root._pendingTextDecodeId && text.length > 0)
-                    root.activeDecodedText = text;
+                root._lastDecodedTextOutput = text;
+            }
+        }
+        onExited: (exitCode, exitStatus) => {
+            const doneId = root._runningTextDecodeId;
+            root._runningTextDecodeId = "";
+            if (exitCode === 0 && doneId && doneId === root.activeDecodedTextId) {
+                root.activeDecodedText = root._lastDecodedTextOutput;
+                root.activeDecodedTextLoadedId = doneId;
+            }
+            if (root._queuedTextEntry) {
+                const nextEntry = root._queuedTextEntry;
+                root._queuedTextEntry = "";
+                if (root.entryId(nextEntry) !== doneId || exitCode !== 0)
+                    root._startTextDecode(nextEntry);
             }
         }
     }
 
     Process {
-        id: deleteProc
-        property string entry: ""
-        command: ["bash", "-c", `printf '%s' '${StringUtils.shellSingleQuoteEscape(deleteProc.entry)}' | ${root.cliphistBinary} delete`]
-        function deleteEntry(entry) {
-            deleteProc.entry = entry;
-            deleteProc.running = true;
-            deleteProc.entry = "";
+        id: editSaveProc
+        command: ["wl-copy"]
+        onRunningChanged: {
+            if (editSaveProc.running) {
+                editSaveProc.write(root._pendingSaveText);
+                editSaveProc.stdinEnabled = false;
+            }
         }
-        onExited: (exitCode, exitStatus) => root.refresh()
+        onExited: (exitCode, exitStatus) => {
+            const savedText = root._pendingSaveText;
+            const oldEntry = root._pendingSaveOldEntry;
+            root._pendingSaveText = "";
+            root._pendingSaveOldEntry = "";
+            editSaveProc.stdinEnabled = false;
+            if (exitCode === 0) {
+                root.activeDecodedTextId = "";
+                root.activeDecodedTextLoadedId = "";
+                root.activeDecodedText = "";
+                root._clipboardTriggeredRefresh = true;
+                editSaveFinishTimer.oldEntryToDelete = oldEntry;
+                editSaveFinishTimer.savedText = savedText;
+                editSaveFinishTimer.restart();
+            } else {
+                console.error("[Cliphist] Failed to save edited entry via wl-copy, code", exitCode, exitStatus);
+            }
+        }
+    }
+
+    Timer {
+        id: editSaveFinishTimer
+        property string oldEntryToDelete: ""
+        property string savedText: ""
+        interval: 120
+        repeat: false
+        onTriggered: {
+            const oldEntry = oldEntryToDelete;
+            const txt = savedText;
+            oldEntryToDelete = "";
+            savedText = "";
+            if (oldEntry) {
+                root.deleteEntry(oldEntry);
+            } else {
+                root.refresh();
+            }
+            root.entrySaved(txt);
+        }
+    }
+
+    Process {
+        id: deleteProc
+        property list<string> queue: []
+        function deleteEntry(entry) {
+            if (!entry) return;
+            if (deleteProc.running) {
+                deleteProc.queue.push(entry);
+                return;
+            }
+            deleteProc.command = ["bash", "-c", 'printf \'%s\' "$1" | "$2" delete', "del-clip", entry, root.cliphistBinary];
+            deleteProc.running = true;
+        }
+        onExited: (exitCode, exitStatus) => {
+            if (deleteProc.queue.length > 0) {
+                const next = deleteProc.queue.shift();
+                deleteProc.command = ["bash", "-c", 'printf \'%s\' "$1" | "$2" delete', "del-clip", next, root.cliphistBinary];
+                deleteProc.running = true;
+            } else {
+                root.refresh();
+            }
+        }
     }
 
     Process {
@@ -459,10 +596,21 @@ Singleton {
         }
         onExited: (exitCode, exitStatus) => {
             if (exitCode === 0) {
-                root.entries = readProc.buffer;
-                root._recordTimestamps(root.entries);
+                const sorted = [];
+                for (let i = 0; i < readProc.buffer.length; i++) {
+                    const line = readProc.buffer[i];
+                    if (line && line.length > 0)
+                        sorted.push(line);
+                }
+                sorted.sort((a, b) => (parseInt(root.entryId(b), 10) || 0) - (parseInt(root.entryId(a), 10) || 0));
+                root.entries = sorted;
+                root._recordTimestamps(sorted);
             } else {
                 console.error("[Cliphist] Failed to refresh with code", exitCode, "and status", exitStatus);
+            }
+            if (root._refreshPending) {
+                root._refreshPending = false;
+                Qt.callLater(() => root.refresh());
             }
         }
     }

@@ -5,6 +5,7 @@ import "../../core/functions"
 import "../../components"
 import "../../services"
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Shapes
 
@@ -25,7 +26,9 @@ VaporTransitionContainer {
 
     property string searchQuery: ""
     property string activeFilter: "all"
+    property bool _selectTopOnRefresh: false
     readonly property var filterOrder: ["all", "image", "code", "url", "color", "text"]
+    readonly property bool isEditingPreview: previewPane.editing
 
     readonly property ClipboardTheme clipTheme: ClipboardTheme {
         id: clipTheme
@@ -93,6 +96,17 @@ VaporTransitionContainer {
         Qt.callLater(() => root.focusSearch());
     }
 
+    Connections {
+        target: Cliphist
+        function onEntriesChanged() {
+            if (root._selectTopOnRefresh && entriesList.count > 0) {
+                root._selectTopOnRefresh = false;
+                entriesList.currentIndex = 0;
+                entriesList.positionViewAtBeginning();
+            }
+        }
+    }
+
     Item {
         id: hudStage
         anchors {
@@ -102,6 +116,16 @@ VaporTransitionContainer {
         focus: true
 
         Keys.onPressed: event => {
+            if (root.isEditingPreview) {
+                if (event.key === Qt.Key_Escape) {
+                    previewPane.cancelEdit(true);
+                    event.accepted = true;
+                } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_S) {
+                    previewPane.saveEdit();
+                    event.accepted = true;
+                }
+                return;
+            }
             if (event.key === Qt.Key_Escape) {
                 root.dismiss();
                 event.accepted = true;
@@ -159,25 +183,32 @@ VaporTransitionContainer {
                         implicitHeight: 26
 
                         Shape {
-                            anchors.fill: parent
-                            vendorExtensionsEnabled: false
+                            width: 214
+                            height: 214
+                            transformOrigin: Item.TopLeft
+                            scale: 26 / 214
+                            preferredRendererType: Shape.CurveRenderer
+
                             ShapePath {
-                                strokeWidth: 1.6
+                                fillColor: "transparent"
+                                strokeColor: ColorUtils.applyAlpha(root.clipTheme.accent, 0.30)
+                                strokeWidth: 20
+                                capStyle: ShapePath.RoundCap
+                                joinStyle: ShapePath.RoundJoin
+                                PathSvg {
+                                    path: "M 106.917,11.651 C 98.46,32.385 93.359,45.948 83.943,66.066 C 89.716,72.186 96.802,79.312 108.31,87.361 C 95.938,82.27 87.499,77.158 81.192,71.854 C 69.141,97 50.262,132.818 11.949,201.659 C 42.062,184.274 65.404,173.556 87.159,169.467 C 86.225,165.449 85.694,161.103 85.73,156.568 L 85.765,155.604 C 86.243,136.311 96.279,121.475 108.168,122.483 C 120.056,123.49 129.297,139.956 128.819,159.248 C 128.729,162.878 128.32,166.371 127.604,169.61 C 149.123,173.819 172.216,184.509 201.921,201.659 C 196.064,190.875 190.836,181.154 185.843,171.896 C 177.979,165.801 169.776,157.868 153.043,149.28 C 164.544,152.268 172.779,155.716 179.197,159.57 C 128.435,65.06 124.325,52.501 106.917,11.651 Z"
+                                }
+                            }
+
+                            ShapePath {
+                                fillColor: ColorUtils.applyAlpha(root.clipTheme.accent, 0.12)
                                 strokeColor: root.clipTheme.accentBright
-                                fillColor: ColorUtils.applyAlpha(root.clipTheme.accent, 0.14)
-                                joinStyle: ShapePath.MiterJoin
-                                startX: 13; startY: 2
-                                PathLine { x: 18.2; y: 12.2 }
-                                PathLine { x: 14.8; y: 10.6 }
-                                PathLine { x: 17.5; y: 16.0 }
-                                PathLine { x: 24.0; y: 24.2 }
-                                PathLine { x: 17.6; y: 21.8 }
-                                PathQuad { x: 13.0; y: 16.2; controlX: 16.2; controlY: 16.4 }
-                                PathQuad { x: 8.4; y: 21.8; controlX: 9.8; controlY: 16.4 }
-                                PathLine { x: 2.0; y: 24.2 }
-                                PathLine { x: 8.5; y: 16.0 }
-                                PathLine { x: 10.8; y: 11.4 }
-                                PathLine { x: 13.0; y: 2.0 }
+                                strokeWidth: 10
+                                capStyle: ShapePath.RoundCap
+                                joinStyle: ShapePath.RoundJoin
+                                PathSvg {
+                                    path: "M 106.917,11.651 C 98.46,32.385 93.359,45.948 83.943,66.066 C 89.716,72.186 96.802,79.312 108.31,87.361 C 95.938,82.27 87.499,77.158 81.192,71.854 C 69.141,97 50.262,132.818 11.949,201.659 C 42.062,184.274 65.404,173.556 87.159,169.467 C 86.225,165.449 85.694,161.103 85.73,156.568 L 85.765,155.604 C 86.243,136.311 96.279,121.475 108.168,122.483 C 120.056,123.49 129.297,139.956 128.819,159.248 C 128.729,162.878 128.32,166.371 127.604,169.61 C 149.123,173.819 172.216,184.509 201.921,201.659 C 196.064,190.875 190.836,181.154 185.843,171.896 C 177.979,165.801 169.776,157.868 153.043,149.28 C 164.544,152.268 172.779,155.716 179.197,159.57 C 128.435,65.06 124.325,52.501 106.917,11.651 Z"
+                                }
                             }
                         }
                     }
@@ -231,6 +262,16 @@ VaporTransitionContainer {
                         onTextEdited: root.searchQuery = text
 
                         Keys.onPressed: event => {
+                            if (root.isEditingPreview) {
+                                if (event.key === Qt.Key_Escape) {
+                                    previewPane.cancelEdit(true);
+                                    event.accepted = true;
+                                } else if ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_S) {
+                                    previewPane.saveEdit();
+                                    event.accepted = true;
+                                }
+                                return;
+                            }
                             if (event.key === Qt.Key_Escape) {
                                 root.dismiss();
                                 event.accepted = true;
@@ -353,27 +394,83 @@ VaporTransitionContainer {
                         ListView {
                             id: entriesList
                             anchors.fill: parent
+                            rightMargin: listScrollBar.visible ? 10 : 0
                             clip: true
                             spacing: 8
-                            reuseItems: true
+                            reuseItems: false
                             boundsBehavior: Flickable.StopAtBounds
                             model: root.filteredEntries
                             currentIndex: 0
+
+                            property bool scrollBarVisible: false
+                            Timer {
+                                id: listScrollHold
+                                interval: 950
+                                repeat: false
+                                onTriggered: entriesList.scrollBarVisible = false
+                            }
+                            function _bumpScrollBar() {
+                                if (entriesList.contentHeight > entriesList.height + 1) {
+                                    entriesList.scrollBarVisible = true;
+                                    listScrollHold.restart();
+                                }
+                            }
+                            onContentYChanged: _bumpScrollBar()
+                            onMovingChanged: if (moving) _bumpScrollBar()
+
+                            ScrollBar.vertical: ScrollBar {
+                                id: listScrollBar
+                                policy: ScrollBar.AlwaysOn
+                                width: 6
+                                topPadding: 2
+                                bottomPadding: 2
+                                active: entriesList.scrollBarVisible || hovered || pressed
+                                visible: entriesList.contentHeight > entriesList.height + 1
+
+                                background: Rectangle {
+                                    implicitWidth: 6
+                                    radius: 3
+                                    color: ColorUtils.applyAlpha("#ffffff", 0.06)
+                                    opacity: listScrollBar.active ? 1.0 : 0.0
+                                    Behavior on opacity { NumberAnimation { duration: 220 } }
+                                }
+
+                                contentItem: Rectangle {
+                                    implicitWidth: 6
+                                    radius: 3
+                                    color: (listScrollBar.pressed || listScrollBar.hovered)
+                                        ? root.clipTheme.accentBright
+                                        : ColorUtils.applyAlpha(root.clipTheme.accentBright, 0.78)
+                                    opacity: listScrollBar.active ? 1.0 : 0.0
+                                    Behavior on opacity { NumberAnimation { duration: 220 } }
+                                    Behavior on color { ColorAnimation { duration: 120 } }
+                                }
+                            }
 
                             delegate: ClipboardItemRow {
                                 id: clipRow
                                 required property string modelData
                                 required property int index
 
-                                width: entriesList.width
+                                width: entriesList.width - entriesList.rightMargin
                                 theme: root.clipTheme
                                 rawEntry: modelData
                                 isCurrent: ListView.isCurrentItem
                                 isLatest: modelData === root.topHistoryEntry && root.searchQuery === "" && root.activeFilter === "all"
                                 blurImage: Cliphist.shouldBlurEntry(root.filteredEntries, index)
 
-                                onSelectedRequested: entriesList.currentIndex = index
-                                onActivated: root.copyAndClose(modelData)
+                                onSelectedRequested: {
+                                    if (!root.isEditingPreview)
+                                        entriesList.currentIndex = index;
+                                }
+                                onActivated: {
+                                    if (root.isEditingPreview) {
+                                        previewPane.cancelEdit(false);
+                                        entriesList.currentIndex = index;
+                                    } else {
+                                        root.copyAndClose(modelData);
+                                    }
+                                }
                                 onDeleteRequested: {
                                     entriesList.currentIndex = index;
                                     root.deleteSelected();
@@ -418,6 +515,7 @@ VaporTransitionContainer {
                     chamfer: 12
 
                     ClipboardPreviewPane {
+                        id: previewPane
                         anchors.fill: parent
                         theme: root.clipTheme
                         rawEntry: root.selectedEntry
@@ -425,6 +523,10 @@ VaporTransitionContainer {
                             root.filteredEntries,
                             entriesList.currentIndex
                         )
+                        onEntrySaved: {
+                            root._selectTopOnRefresh = true;
+                        }
+                        onRequestRestoreFocus: root.focusSearch()
                     }
                 }
             }
@@ -446,14 +548,20 @@ VaporTransitionContainer {
                     spacing: 10
 
                     Repeater {
-                        model: [
-                            "[ Ctrl+N / Ctrl+P Navigate ]",
-                            "[ Tab Filter ]",
-                            "[ Enter Copy ]",
-                            "[ Ctrl+D / Del Delete ]",
-                            "[ Shift+Del Wipe ]",
-                            "[ Esc Close ]"
-                        ]
+                        model: root.isEditingPreview
+                            ? [
+                                "[ Ctrl+S / Ctrl+Enter Save ]",
+                                "[ Esc Cancel ]",
+                                "[ Replaces original entry ]"
+                            ]
+                            : [
+                                "[ Ctrl+N / Ctrl+P Navigate ]",
+                                "[ Tab Filter ]",
+                                "[ Enter Copy ]",
+                                "[ Ctrl+D / Del Delete ]",
+                                "[ Shift+Del Wipe ]",
+                                "[ Esc Close ]"
+                            ]
                         delegate: Row {
                             id: fDelegate
                             required property string modelData
@@ -467,7 +575,7 @@ VaporTransitionContainer {
                                 color: root.clipTheme.textSecondary
                             }
                             Text {
-                                visible: fDelegate.index < 5
+                                visible: fDelegate.index < (root.isEditingPreview ? 2 : 5)
                                 text: "·"
                                 font.family: root.clipTheme.monoFont
                                 font.pixelSize: 11

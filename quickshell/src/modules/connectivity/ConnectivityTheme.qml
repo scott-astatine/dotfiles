@@ -5,25 +5,53 @@ import "../../core/functions"
 import QtQuick
 
 /**
- * Semantic theme adapter binding ConnectivityPanel directly to Appearance.semantic and Appearance.glass.
+ * Clipboard-matched smoked obsidian glass theme adapter for standalone
+ * Wi-Fi (`quickshell:wifi`) and Bluetooth (`quickshell:bluetooth`) chamfered HUDs.
  */
 QtObject {
     id: root
 
-    // Frosted glass surfaces backed by Appearance.glass
-    readonly property color frameBg: Appearance.glass.panelBg
-    readonly property color expandedFrameBg: Appearance.glass.expandedPanelBg
-    readonly property color expandedViewportBg: Appearance.glass.expandedViewportBg
-    readonly property color cardBg: Appearance.glass.cardBg
-    readonly property color centerBg: Appearance.glass.centerBg
-    readonly property color floatingBg: Appearance.glass.floatingBg
-    readonly property color inputBg: Appearance.glass.inputBg
-    readonly property color keycapBg: Appearance.glass.keycapBg
-    readonly property color keycapBorder: Appearance.glass.keycapBorder
-    readonly property color tooltipBg: Appearance.glass.popoverBg
-    readonly property color tooltipBorder: Appearance.glass.border
+    // Smoked dark obsidian base matching ClipboardTheme.qml
+    readonly property color _darkBase: ColorUtils.mix("#090b0f", Appearance.semantic.background, 0.48)
 
-    // Chamfered frame gradients & hairlines
+    readonly property color paneBg: ColorUtils.applyAlpha(
+        ColorUtils.mix(_darkBase, Appearance.glass.panelBg, 0.58),
+        Math.max(0.68, Math.min(0.84, Appearance.glassPanelOpacity + 0.24))
+    )
+    readonly property color frameBg: paneBg
+    readonly property color expandedFrameBg: ColorUtils.applyAlpha(
+        ColorUtils.mix(_darkBase, Appearance.glass.expandedPanelBg, 0.60),
+        Math.max(0.76, Math.min(0.90, Appearance.glassPanelOpacity + 0.30))
+    )
+    readonly property color expandedViewportBg: ColorUtils.applyAlpha("#090b10", 0.72)
+
+    readonly property color cardBg: ColorUtils.applyAlpha(
+        ColorUtils.mix("#0e1016", Appearance.semantic.surface, 0.50),
+        Math.max(0.54, Math.min(0.70, Appearance.glassCardOpacity + 0.28))
+    )
+    readonly property color cardFocusBg: ColorUtils.applyAlpha(
+        ColorUtils.mix(Appearance.semantic.primary, "#14161e", 0.22),
+        Math.max(0.68, Math.min(0.82, Appearance.glassCardOpacity + 0.40))
+    )
+    readonly property color chipBg: ColorUtils.applyAlpha(
+        ColorUtils.mix(_darkBase, Appearance.glass.cardBg, 0.48),
+        Math.max(0.56, Math.min(0.72, Appearance.glassCardOpacity + 0.28))
+    )
+    readonly property color centerBg: chipBg
+    readonly property color floatingBg: paneBg
+    readonly property color inputBg: ColorUtils.applyAlpha("#0a0d12", 0.64)
+    readonly property color keycapBg: chipBg
+    readonly property color keycapBorder: borderSoft
+    readonly property color tooltipBg: ColorUtils.applyAlpha("#0b0e14", 0.92)
+    readonly property color tooltipBorder: borderStrong
+
+    // Chamfered frame borders matching ClipboardTheme.qml
+    readonly property color accentBright: ColorUtils.mix("#ffffff", Appearance.semantic.primary, 0.42)
+    readonly property color borderSoft: ColorUtils.applyAlpha(Appearance.semantic.primary, 0.34)
+    readonly property color borderStrong: ColorUtils.applyAlpha(Appearance.semantic.primary, 0.78)
+    readonly property color borderBright: ColorUtils.mix("#ffffff", Appearance.semantic.primary, 0.36)
+    readonly property color innerGlow: ColorUtils.applyAlpha(Appearance.semantic.primary, 0.16)
+
     readonly property color borderCyan: Appearance.semantic.primary
     readonly property color borderViolet: Appearance.semantic.secondary
     readonly property color borderMagenta: Appearance.semantic.tertiary
@@ -31,10 +59,10 @@ QtObject {
     readonly property color dividerColor: Appearance.glass.divider
 
     // Highlights & interactive states
-    readonly property color activeRowStart: Appearance.semantic.selectionBg
-    readonly property color activeRowEnd: ColorUtils.transparentize(Appearance.semantic.selectionBg, 0.30)
-    readonly property color activeRowBorder: Appearance.semantic.primary
-    readonly property color hoverRowBg: ColorUtils.transparentize(Appearance.semantic.hoverBg, 0.35)
+    readonly property color activeRowStart: cardFocusBg
+    readonly property color activeRowEnd: ColorUtils.applyAlpha(Appearance.semantic.primary, 0.12)
+    readonly property color activeRowBorder: borderBright
+    readonly property color hoverRowBg: ColorUtils.applyAlpha(Appearance.semantic.primary, 0.12)
 
     // Typography & accents
     readonly property color textPrimary: Appearance.semantic.textPrimary
@@ -44,6 +72,10 @@ QtObject {
     readonly property color accentSecondary: Appearance.semantic.secondary
     readonly property color accentTertiary: Appearance.semantic.tertiary
     readonly property color accentForeground: Appearance.semantic.accentForeground
+
+    readonly property string uiFont: Appearance.font.family.main
+    readonly property string monoFont: Appearance.font.family.monospace
+    readonly property string iconFont: Appearance.font.family.iconMaterial
 
     // Semantic statuses
     readonly property color badgeNormal: Appearance.semantic.primary

@@ -200,25 +200,32 @@ VaporTransitionContainer {
                             implicitWidth: 28
                             implicitHeight: 28
                             Shape {
-                                anchors.fill: parent
-                                vendorExtensionsEnabled: false
+                                width: 214
+                                height: 214
+                                transformOrigin: Item.TopLeft
+                                scale: 28 / 214
+                                preferredRendererType: Shape.CurveRenderer
+
                                 ShapePath {
-                                    strokeWidth: 1.6
+                                    fillColor: "transparent"
+                                    strokeColor: ColorUtils.applyAlpha(root.hudTheme.accent, 0.30)
+                                    strokeWidth: 20
+                                    capStyle: ShapePath.RoundCap
+                                    joinStyle: ShapePath.RoundJoin
+                                    PathSvg {
+                                        path: "M 106.917,11.651 C 98.46,32.385 93.359,45.948 83.943,66.066 C 89.716,72.186 96.802,79.312 108.31,87.361 C 95.938,82.27 87.499,77.158 81.192,71.854 C 69.141,97 50.262,132.818 11.949,201.659 C 42.062,184.274 65.404,173.556 87.159,169.467 C 86.225,165.449 85.694,161.103 85.73,156.568 L 85.765,155.604 C 86.243,136.311 96.279,121.475 108.168,122.483 C 120.056,123.49 129.297,139.956 128.819,159.248 C 128.729,162.878 128.32,166.371 127.604,169.61 C 149.123,173.819 172.216,184.509 201.921,201.659 C 196.064,190.875 190.836,181.154 185.843,171.896 C 177.979,165.801 169.776,157.868 153.043,149.28 C 164.544,152.268 172.779,155.716 179.197,159.57 C 128.435,65.06 124.325,52.501 106.917,11.651 Z"
+                                    }
+                                }
+
+                                ShapePath {
+                                    fillColor: ColorUtils.applyAlpha(root.hudTheme.accent, 0.12)
                                     strokeColor: root.hudTheme.accentBright
-                                    fillColor: ColorUtils.applyAlpha(root.hudTheme.accent, 0.14)
-                                    joinStyle: ShapePath.MiterJoin
-                                    startX: 14; startY: 2
-                                    PathLine { x: 19.6; y: 13.0 }
-                                    PathLine { x: 16.0; y: 11.3 }
-                                    PathLine { x: 19.0; y: 17.0 }
-                                    PathLine { x: 26.0; y: 26.0 }
-                                    PathLine { x: 19.0; y: 23.4 }
-                                    PathQuad { x: 14.0; y: 17.4; controlX: 17.5; controlY: 17.6 }
-                                    PathQuad { x: 9.0; y: 23.4; controlX: 10.5; controlY: 17.6 }
-                                    PathLine { x: 2.0; y: 26.0 }
-                                    PathLine { x: 9.0; y: 17.0 }
-                                    PathLine { x: 11.6; y: 12.2 }
-                                    PathLine { x: 14.0; y: 2.0 }
+                                    strokeWidth: 10
+                                    capStyle: ShapePath.RoundCap
+                                    joinStyle: ShapePath.RoundJoin
+                                    PathSvg {
+                                        path: "M 106.917,11.651 C 98.46,32.385 93.359,45.948 83.943,66.066 C 89.716,72.186 96.802,79.312 108.31,87.361 C 95.938,82.27 87.499,77.158 81.192,71.854 C 69.141,97 50.262,132.818 11.949,201.659 C 42.062,184.274 65.404,173.556 87.159,169.467 C 86.225,165.449 85.694,161.103 85.73,156.568 L 85.765,155.604 C 86.243,136.311 96.279,121.475 108.168,122.483 C 120.056,123.49 129.297,139.956 128.819,159.248 C 128.729,162.878 128.32,166.371 127.604,169.61 C 149.123,173.819 172.216,184.509 201.921,201.659 C 196.064,190.875 190.836,181.154 185.843,171.896 C 177.979,165.801 169.776,157.868 153.043,149.28 C 164.544,152.268 172.779,155.716 179.197,159.57 C 128.435,65.06 124.325,52.501 106.917,11.651 Z"
+                                    }
                                 }
                             }
                         }

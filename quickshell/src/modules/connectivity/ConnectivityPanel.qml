@@ -8,22 +8,51 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
 
+/**
+ * Manages two standalone Clipboard-style chamfered HUD windows:
+ *   - `quickshell:wifi`      (Alt+Shift+O / `wifi toggle`)
+ *   - `quickshell:bluetooth` (F8 / `bluetooth toggle`)
+ */
 Scope {
     id: root
 
-    property string _activeTab: "wifi"
-    property bool _panelActive: GlobalStates.wifiPopupOpen || GlobalStates.bluetoothPopupOpen
-    property bool _dismissingState: false
+    property bool _wifiActive: GlobalStates.wifiPopupOpen
+    property bool _wifiDismissing: false
+    property bool _btActive: GlobalStates.bluetoothPopupOpen
+    property bool _btDismissing: false
 
-    function openWithTab(tabName) {
-        root._activeTab = tabName;
-        if (tabName === "wifi") {
+    function openWifi() {
+        if (GlobalStates.bluetoothPopupOpen)
             GlobalStates.bluetoothPopupOpen = false;
-            GlobalStates.wifiPopupOpen = true;
-        } else {
+        GlobalStates.wifiPopupOpen = true;
+    }
+
+    function closeWifi() {
+        GlobalStates.wifiPopupOpen = false;
+    }
+
+    function toggleWifi() {
+        if (GlobalStates.wifiPopupOpen && !root._wifiDismissing)
+            closeWifi();
+        else
+            openWifi();
+    }
+
+    function openBluetooth() {
+        if (GlobalStates.wifiPopupOpen)
             GlobalStates.wifiPopupOpen = false;
-            GlobalStates.bluetoothPopupOpen = true;
-        }
+        GlobalStates.bluetoothPopupOpen = true;
+    }
+
+    function closeBluetooth() {
+        GlobalStates.bluetoothPopupOpen = false;
+    }
+
+    function toggleBluetooth() {
+        if (GlobalStates.bluetoothPopupOpen && !root._btDismissing)
+            closeBluetooth();
+        else
+            openBluetooth();
     }
 
     function closeAll() {
@@ -31,72 +60,139 @@ Scope {
         GlobalStates.bluetoothPopupOpen = false;
     }
 
+    // Standalone Wi-Fi HUD Window
     Loader {
-        id: connectivityLoader
-        active: root._panelActive
+        id: wifiLoader
+        active: root._wifiActive
 
         sourceComponent: PanelWindow {
-            id: panelWindow
+            id: wifiWindow
 
             screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? null
             exclusionMode: ExclusionMode.Ignore
             exclusiveZone: 0
-            WlrLayershell.namespace: "quickshell:connectivity"
+            WlrLayershell.namespace: "quickshell:wifi"
             WlrLayershell.layer: WlrLayer.Overlay
-            WlrLayershell.keyboardFocus: root._dismissingState ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
+            WlrLayershell.keyboardFocus: root._wifiDismissing ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
             color: "transparent"
 
             readonly property real screenW: screen?.width ?? 1920
             readonly property real screenH: screen?.height ?? 1080
-            implicitWidth: Math.round(Math.min(screenW * 0.92, Math.max(880, screenW * 0.58)))
-            implicitHeight: Math.round(Math.min(screenH * 0.88, Math.max(580, screenH * 0.56)))
+            implicitWidth: Math.round(Math.min(screenW * 0.90, 1220))
+            implicitHeight: Math.round(Math.min(screenH * 0.86, 760))
 
             mask: Region {
-                item: content
+                item: wifiContent
             }
+
+            readonly property alias isDismissing: wifiContent.isDismissing
+            function dismiss() { wifiContent.dismiss(); }
+            function reopen() { wifiContent.reopen(); }
 
             function syncFocusGrab() {
-                if (root._dismissingState) {
-                    GlobalFocusGrab.removeDismissable(panelWindow);
-                } else {
-                    GlobalFocusGrab.addDismissable(panelWindow);
-                }
+                if (root._wifiDismissing)
+                    GlobalFocusGrab.removeDismissable(wifiWindow);
+                else
+                    GlobalFocusGrab.addDismissable(wifiWindow);
             }
 
-            readonly property alias isDismissing: content.isDismissing
-            function dismiss() { content.dismiss(); }
-            function reopen() { content.reopen(); }
-            function setTab(tabName) { content.activeTab = tabName; }
-
             Component.onCompleted: syncFocusGrab()
-            Component.onDestruction: GlobalFocusGrab.removeDismissable(panelWindow)
+            Component.onDestruction: GlobalFocusGrab.removeDismissable(wifiWindow)
 
             Connections {
                 target: root
-                function on_DismissingStateChanged() {
-                    panelWindow.syncFocusGrab();
+                function on_WifiDismissingChanged() {
+                    wifiWindow.syncFocusGrab();
                 }
             }
 
             Connections {
                 target: GlobalFocusGrab
                 function onDismissed() {
-                    if (!root._dismissingState) {
-                        content.dismiss();
-                    }
+                    if (!root._wifiDismissing)
+                        wifiContent.dismiss();
                 }
             }
 
             ConnectivityContent {
-                id: content
+                id: wifiContent
                 anchors.fill: parent
-                activeTab: root._activeTab
-                onActiveTabChanged: root._activeTab = activeTab
-                onDismissStarted: root._dismissingState = true
+                activeTab: "wifi"
+                standaloneMode: true
+                onDismissStarted: root._wifiDismissing = true
                 onClosed: {
-                    root._dismissingState = false;
-                    root._panelActive = false;
-                    root.closeAll();
+                    root._wifiDismissing = false;
+                    root._wifiActive = false;
+                    GlobalStates.wifiPopupOpen = false;
+                }
+            }
+        }
+    }
+
+    // Standalone Bluetooth HUD Window
+    Loader {
+        id: btLoader
+        active: root._btActive
+
+        sourceComponent: PanelWindow {
+            id: btWindow
+
+            screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? null
+            exclusionMode: ExclusionMode.Ignore
+            exclusiveZone: 0
+            WlrLayershell.namespace: "quickshell:bluetooth"
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.keyboardFocus: root._btDismissing ? WlrKeyboardFocus.None : WlrKeyboardFocus.Exclusive
+            color: "transparent"
+
+            readonly property real screenW: screen?.width ?? 1920
+            readonly property real screenH: screen?.height ?? 1080
+            implicitWidth: Math.round(Math.min(screenW * 0.90, 1220))
+            implicitHeight: Math.round(Math.min(screenH * 0.86, 760))
+
+            mask: Region {
+                item: btContent
+            }
+
+            readonly property alias isDismissing: btContent.isDismissing
+            function dismiss() { btContent.dismiss(); }
+            function reopen() { btContent.reopen(); }
+
+            function syncFocusGrab() {
+                if (root._btDismissing)
+                    GlobalFocusGrab.removeDismissable(btWindow);
+                else
+                    GlobalFocusGrab.addDismissable(btWindow);
+            }
+
+            Component.onCompleted: syncFocusGrab()
+            Component.onDestruction: GlobalFocusGrab.removeDismissable(btWindow)
+
+            Connections {
+                target: root
+                function on_BtDismissingChanged() {
+                    btWindow.syncFocusGrab();
+                }
+            }
+
+            Connections {
+                target: GlobalFocusGrab
+                function onDismissed() {
+                    if (!root._btDismissing)
+                        btContent.dismiss();
+                }
+            }
+
+            ConnectivityContent {
+                id: btContent
+                anchors.fill: parent
+                activeTab: "bluetooth"
+                standaloneMode: true
+                onDismissStarted: root._btDismissing = true
+                onClosed: {
+                    root._btDismissing = false;
+                    root._btActive = false;
+                    GlobalStates.bluetoothPopupOpen = false;
                 }
             }
         }
@@ -104,138 +200,80 @@ Scope {
 
     Connections {
         target: GlobalStates
+
         function onWifiPopupOpenChanged() {
-            const wantOpen = GlobalStates.wifiPopupOpen || GlobalStates.bluetoothPopupOpen;
+            const item = wifiLoader.item;
             if (GlobalStates.wifiPopupOpen) {
-                root._activeTab = "wifi";
-                if (GlobalStates.bluetoothPopupOpen) GlobalStates.bluetoothPopupOpen = false;
-            }
-            const item = connectivityLoader.item;
-            if (wantOpen) {
-                root._dismissingState = false;
-                root._panelActive = true;
-                if (item) {
-                    item.setTab(root._activeTab);
-                    if (item.isDismissing) item.reopen();
-                }
+                root._wifiDismissing = false;
+                root._wifiActive = true;
+                if (item && item.isDismissing)
+                    item.reopen();
             } else {
                 if (item) {
                     if (!item.isDismissing) {
-                        root._dismissingState = true;
+                        root._wifiDismissing = true;
                         item.dismiss();
                     }
                 } else {
-                    root._dismissingState = false;
-                    root._panelActive = false;
+                    root._wifiDismissing = false;
+                    root._wifiActive = false;
                 }
             }
         }
 
         function onBluetoothPopupOpenChanged() {
-            const wantOpen = GlobalStates.wifiPopupOpen || GlobalStates.bluetoothPopupOpen;
+            const item = btLoader.item;
             if (GlobalStates.bluetoothPopupOpen) {
-                root._activeTab = "bluetooth";
-                if (GlobalStates.wifiPopupOpen) GlobalStates.wifiPopupOpen = false;
-            }
-            const item = connectivityLoader.item;
-            if (wantOpen) {
-                root._dismissingState = false;
-                root._panelActive = true;
-                if (item) {
-                    item.setTab(root._activeTab);
-                    if (item.isDismissing) item.reopen();
-                }
+                root._btDismissing = false;
+                root._btActive = true;
+                if (item && item.isDismissing)
+                    item.reopen();
             } else {
                 if (item) {
                     if (!item.isDismissing) {
-                        root._dismissingState = true;
+                        root._btDismissing = true;
                         item.dismiss();
                     }
                 } else {
-                    root._dismissingState = false;
-                    root._panelActive = false;
+                    root._btDismissing = false;
+                    root._btActive = false;
                 }
             }
-        }
-    }
-
-    IpcHandler {
-        target: "connectivity"
-
-        function toggle(): void {
-            if (root._panelActive && !root._dismissingState) {
-                root.closeAll();
-            } else {
-                root.openWithTab(root._activeTab || "wifi");
-            }
-        }
-
-        function open(): void {
-            root.openWithTab(root._activeTab || "wifi");
-        }
-
-        function close(): void {
-            root.closeAll();
-        }
-
-        function wifi(): void {
-            root.openWithTab("wifi");
-        }
-
-        function bluetooth(): void {
-            root.openWithTab("bluetooth");
         }
     }
 
     IpcHandler {
         target: "wifi"
-
-        function toggle(): void {
-            if (root._panelActive && !root._dismissingState && root._activeTab === "wifi") {
-                root.closeAll();
-            } else {
-                root.openWithTab("wifi");
-            }
-        }
-
-        function open(): void {
-            root.openWithTab("wifi");
-        }
-
-        function close(): void {
-            root.closeAll();
-        }
+        function toggle(): void { root.toggleWifi(); }
+        function open(): void { root.openWifi(); }
+        function close(): void { root.closeWifi(); }
     }
 
     IpcHandler {
         target: "bluetooth"
+        function toggle(): void { root.toggleBluetooth(); }
+        function open(): void { root.openBluetooth(); }
+        function close(): void { root.closeBluetooth(); }
+    }
 
-        function toggle(): void {
-            if (root._panelActive && !root._dismissingState && root._activeTab === "bluetooth") {
-                root.closeAll();
-            } else {
-                root.openWithTab("bluetooth");
-            }
-        }
-
-        function open(): void {
-            root.openWithTab("bluetooth");
-        }
-
-        function close(): void {
-            root.closeAll();
-        }
+    IpcHandler {
+        target: "connectivity"
+        function toggle(): void { root.toggleBluetooth(); }
+        function open(): void { root.openBluetooth(); }
+        function close(): void { root.closeAll(); }
+        function wifi(): void { root.openWifi(); }
+        function bluetooth(): void { root.openBluetooth(); }
     }
 
     GlobalShortcut {
-        name: "connectivityToggle"
-        description: "Toggle Wi-Fi & Bluetooth control modal"
-        onPressed: {
-            if (root._panelActive && !root._dismissingState) {
-                root.closeAll();
-            } else {
-                root.openWithTab(root._activeTab || "wifi");
-            }
-        }
+        name: "wifiToggle"
+        description: "Toggle standalone Wi-Fi HUD"
+        onPressed: root.toggleWifi()
+    }
+
+    GlobalShortcut {
+        name: "bluetoothToggle"
+        description: "Toggle standalone Bluetooth HUD"
+        onPressed: root.toggleBluetooth()
     }
 }

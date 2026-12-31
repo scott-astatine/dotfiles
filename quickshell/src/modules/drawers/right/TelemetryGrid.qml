@@ -201,7 +201,7 @@ RowLayout {
                         Text {
                             id: f8Txt
                             anchors.centerIn: parent
-                            text: "F8"
+                            text: "w"
                             font.family: root.theme.monoFont
                             font.pixelSize: 10
                             font.weight: Font.Bold
@@ -303,7 +303,7 @@ RowLayout {
             }
 
             StyledToolTip {
-                text: Translation.tr("LMB: Open Wi-Fi Hub (w / F8) · RMB: Toggle Radio")
+                text: Translation.tr("LMB: Open Wi-Fi HUD (w / Alt+Shift+O) · RMB: Toggle Radio")
                 visible: wlanMouse.containsMouse
             }
         }

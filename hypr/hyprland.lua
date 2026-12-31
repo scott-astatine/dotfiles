@@ -336,6 +336,23 @@ hl.layer_rule({
 	xray = false,
 })
 
+-- Apply frosted glass blur strictly inside standalone Wi-Fi & Bluetooth chamfered panes
+hl.layer_rule({
+	name = "quickshell-wifi-glass",
+	match = { namespace = "^quickshell:wifi$" },
+	blur = true,
+	ignore_alpha = 0.24,
+	xray = false,
+})
+
+hl.layer_rule({
+	name = "quickshell-bluetooth-glass",
+	match = { namespace = "^quickshell:bluetooth$" },
+	blur = true,
+	ignore_alpha = 0.24,
+	xray = false,
+})
+
 -- Apply frosted glass blur strictly inside Cockpit Settings HUD chamfered panes
 hl.layer_rule({
 	name = "quickshell-settings-glass",

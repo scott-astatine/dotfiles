@@ -4,11 +4,13 @@ import "../../components"
 import "../../core"
 import "../../core/functions"
 import "../../services"
-import "../fileExplorer"
+import "../clipboard"
+import "../fileExplorer" as FE
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Bluetooth
 
@@ -16,6 +18,7 @@ Item {
     id: root
 
     property string activeTab: "wifi" // "wifi" | "bluetooth"
+    property bool standaloneMode: false
     signal dismissStarted()
     signal closed()
 
@@ -453,19 +456,19 @@ Item {
             }
         }
 
-        if (key === Qt.Key_Tab || key === Qt.Key_Backtab || (ctrl && (key === Qt.Key_Tab || key === Qt.Key_Backtab))) {
+        if (!root.standaloneMode && (key === Qt.Key_Tab || key === Qt.Key_Backtab || (ctrl && (key === Qt.Key_Tab || key === Qt.Key_Backtab)))) {
             switchTab(activeTab === "wifi" ? "bluetooth" : "wifi");
             event.accepted = true;
-        } else if (!ctrl && text === "1") {
+        } else if (!root.standaloneMode && !ctrl && text === "1") {
             switchTab("wifi");
             event.accepted = true;
-        } else if (!ctrl && text === "2") {
+        } else if (!root.standaloneMode && !ctrl && text === "2") {
             switchTab("bluetooth");
             event.accepted = true;
-        } else if (!ctrl && (text === "H" || text === "h" || key === Qt.Key_Left)) {
+        } else if (!root.standaloneMode && !ctrl && (text === "H" || text === "h" || key === Qt.Key_Left)) {
             switchTab("wifi");
             event.accepted = true;
-        } else if (!ctrl && (text === "L" || text === "l" || key === Qt.Key_Right)) {
+        } else if (!root.standaloneMode && !ctrl && (text === "L" || text === "l" || key === Qt.Key_Right)) {
             switchTab("bluetooth");
             event.accepted = true;
         } else if (ctrl && key === Qt.Key_D) {
@@ -527,415 +530,395 @@ Item {
         onDismissStarted: root.dismissStarted()
         onClosed: root.closed()
 
-        ChamferedFrame {
-            id: modalFrame
-            theme: theme
-            expandedGlass: root.showHelp
-            anchors.fill: parent
-            scale: 0.94 + 0.06 * vaporFx.settleProgress
+        // Detached 4-pane Clipboard-style chamfered HUD stage (transparent 12px gaps)
+        Item {
+            id: hudStage
+            anchors {
+                fill: parent
+                margins: 26
+            }
+            scale: 0.96 + 0.04 * vaporFx.settleProgress
 
             ColumnLayout {
                 id: mainLayout
-                anchors {
-                    fill: parent
-                    margins: 16
-                }
+                anchors.fill: parent
                 spacing: 12
 
-                // 1. TOP HEADER BAR ([ WI-FI | BLUETOOTH ], Search, Radio Switch, Scan, Close)
-                RowLayout {
+                // 1. TOP CHAMFERED RIBBON (Arch emblem + single mode ICON + search + radio + scan + help + close)
+                ChamferedFrame {
+                    id: headerRibbon
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 46
-                    spacing: 10
+                    Layout.preferredHeight: 54
+                    fillColor: theme.paneBg
+                    borderColor: theme.borderStrong
+                    innerGlowColor: theme.innerGlow
+                    borderWidth: 1.4
+                    chamfer: 9
 
-                    // Segmented Tab Switcher Pill
-                    Rectangle {
-                        Layout.preferredHeight: 40
-                        Layout.preferredWidth: tabSegRow.implicitWidth + 10
-                        radius: 10
-                        color: theme.centerBg
-                        border.width: 1
-                        border.color: theme.dividerColor
+                    RowLayout {
+                        anchors {
+                            fill: parent
+                            leftMargin: 16
+                            rightMargin: 12
+                        }
+                        spacing: 10
 
-                        Row {
-                            id: tabSegRow
-                            anchors.centerIn: parent
-                            spacing: 4
+                        // Hollowed Arch Crest Emblem (matching Clipboard)
+                        Item {
+                            Layout.alignment: Qt.AlignVCenter
+                            implicitWidth: 26
+                            implicitHeight: 26
 
-                            // WI-FI Tab Pill
-                            Rectangle {
-                                height: 32
-                                width: wifiTabRow.implicitWidth + 20
-                                radius: 7
-                                color: root.activeTab === "wifi" ? theme.accentPrimary : (wifiTabMouse.containsMouse ? theme.hoverRowBg : "transparent")
+                            Shape {
+                                width: 214
+                                height: 214
+                                transformOrigin: Item.TopLeft
+                                scale: 26 / 214
+                                preferredRendererType: Shape.CurveRenderer
 
-                                Row {
-                                    id: wifiTabRow
-                                    anchors.centerIn: parent
-                                    spacing: 6
-
-                                    StyledText {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: "WI-FI"
-                                        font.family: Appearance.font.family.monospace
-                                        font.pixelSize: 13
-                                        font.weight: Font.Bold
-                                        color: root.activeTab === "wifi" ? theme.accentForeground : theme.textSecondary
-                                    }
-
-                                    Rectangle {
-                                        visible: root.wifiCount > 0
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        height: 20
-                                        width: Math.max(20, wifiBadgeTxt.implicitWidth + 8)
-                                        radius: 5
-                                        color: root.activeTab === "wifi" ? Qt.rgba(0, 0, 0, 0.22) : theme.inputBg
-                                        border.width: root.activeTab === "wifi" ? 0 : 1
-                                        border.color: theme.dividerColor
-
-                                        StyledText {
-                                            id: wifiBadgeTxt
-                                            anchors.centerIn: parent
-                                            text: String(root.wifiCount)
-                                            font.family: Appearance.font.family.monospace
-                                            font.pixelSize: 11
-                                            font.weight: Font.Bold
-                                            color: root.activeTab === "wifi" ? theme.accentForeground : theme.textPrimary
-                                        }
+                                ShapePath {
+                                    fillColor: "transparent"
+                                    strokeColor: ColorUtils.applyAlpha(theme.accentPrimary, 0.30)
+                                    strokeWidth: 20
+                                    capStyle: ShapePath.RoundCap
+                                    joinStyle: ShapePath.RoundJoin
+                                    PathSvg {
+                                        path: "M 106.917,11.651 C 98.46,32.385 93.359,45.948 83.943,66.066 C 89.716,72.186 96.802,79.312 108.31,87.361 C 95.938,82.27 87.499,77.158 81.192,71.854 C 69.141,97 50.262,132.818 11.949,201.659 C 42.062,184.274 65.404,173.556 87.159,169.467 C 86.225,165.449 85.694,161.103 85.73,156.568 L 85.765,155.604 C 86.243,136.311 96.279,121.475 108.168,122.483 C 120.056,123.49 129.297,139.956 128.819,159.248 C 128.729,162.878 128.32,166.371 127.604,169.61 C 149.123,173.819 172.216,184.509 201.921,201.659 C 196.064,190.875 190.836,181.154 185.843,171.896 C 177.979,165.801 169.776,157.868 153.043,149.28 C 164.544,152.268 172.779,155.716 179.197,159.57 C 128.435,65.06 124.325,52.501 106.917,11.651 Z"
                                     }
                                 }
 
-                                MouseArea {
-                                    id: wifiTabMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        root.switchTab("wifi");
-                                        root.forceActiveFocus();
-                                    }
-                                }
-                            }
-
-                            // BLUETOOTH Tab Pill
-                            Rectangle {
-                                height: 32
-                                width: btTabRow.implicitWidth + 20
-                                radius: 7
-                                color: root.activeTab === "bluetooth" ? theme.accentPrimary : (btTabMouse.containsMouse ? theme.hoverRowBg : "transparent")
-
-                                Row {
-                                    id: btTabRow
-                                    anchors.centerIn: parent
-                                    spacing: 6
-
-                                    StyledText {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: "BLUETOOTH"
-                                        font.family: Appearance.font.family.monospace
-                                        font.pixelSize: 13
-                                        font.weight: Font.Bold
-                                        color: root.activeTab === "bluetooth" ? theme.accentForeground : theme.textSecondary
-                                    }
-
-                                    Rectangle {
-                                        visible: root.btConnectedCount > 0 || root.btVisibleCount > 0
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        height: 20
-                                        width: Math.max(20, btBadgeTxt.implicitWidth + 8)
-                                        radius: 5
-                                        color: root.activeTab === "bluetooth" ? Qt.rgba(0, 0, 0, 0.22) : theme.inputBg
-                                        border.width: root.activeTab === "bluetooth" ? 0 : 1
-                                        border.color: theme.dividerColor
-
-                                        StyledText {
-                                            id: btBadgeTxt
-                                            anchors.centerIn: parent
-                                            text: String(root.btConnectedCount > 0 ? root.btConnectedCount : root.btVisibleCount)
-                                            font.family: Appearance.font.family.monospace
-                                            font.pixelSize: 11
-                                            font.weight: Font.Bold
-                                            color: root.activeTab === "bluetooth" ? theme.accentForeground : theme.textPrimary
-                                        }
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: btTabMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        root.switchTab("bluetooth");
-                                        root.forceActiveFocus();
+                                ShapePath {
+                                    fillColor: ColorUtils.applyAlpha(theme.accentPrimary, 0.12)
+                                    strokeColor: theme.accentBright
+                                    strokeWidth: 10
+                                    capStyle: ShapePath.RoundCap
+                                    joinStyle: ShapePath.RoundJoin
+                                    PathSvg {
+                                        path: "M 106.917,11.651 C 98.46,32.385 93.359,45.948 83.943,66.066 C 89.716,72.186 96.802,79.312 108.31,87.361 C 95.938,82.27 87.499,77.158 81.192,71.854 C 69.141,97 50.262,132.818 11.949,201.659 C 42.062,184.274 65.404,173.556 87.159,169.467 C 86.225,165.449 85.694,161.103 85.73,156.568 L 85.765,155.604 C 86.243,136.311 96.279,121.475 108.168,122.483 C 120.056,123.49 129.297,139.956 128.819,159.248 C 128.729,162.878 128.32,166.371 127.604,169.61 C 149.123,173.819 172.216,184.509 201.921,201.659 C 196.064,190.875 190.836,181.154 185.843,171.896 C 177.979,165.801 169.776,157.868 153.043,149.28 C 164.544,152.268 172.779,155.716 179.197,159.57 C 128.435,65.06 124.325,52.501 106.917,11.651 Z"
                                     }
                                 }
                             }
                         }
-                    }
 
-                    Item { Layout.fillWidth: true }
+                        Rectangle {
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: 22
+                            color: theme.dividerColor
+                            Layout.alignment: Qt.AlignVCenter
+                        }
 
-                    // Search Pill (/)
-                    Rectangle {
-                        Layout.preferredWidth: Math.min(340, Math.max(220, mainLayout.width * 0.30))
-                        Layout.preferredHeight: 38
-                        radius: 10
-                        color: theme.inputBg
-                        border.width: 1
-                        border.color: root.mode === "SEARCH" ? theme.accentPrimary : theme.dividerColor
+                        // Single Active-Mode ICON Badge (no text label, no other mode shown)
+                        Rectangle {
+                            Layout.preferredHeight: 34
+                            Layout.preferredWidth: activeIconRow.implicitWidth + 16
+                            Layout.alignment: Qt.AlignVCenter
+                            radius: 7
+                            color: ColorUtils.applyAlpha(theme.accentPrimary, 0.18)
+                            border.width: 1
+                            border.color: theme.borderStrong
 
-                        RowLayout {
-                            anchors {
-                                fill: parent
-                                leftMargin: 12
-                                rightMargin: 8
-                            }
-                            spacing: 8
+                            Row {
+                                id: activeIconRow
+                                anchors.centerIn: parent
+                                spacing: 6
 
-                            MaterialSymbol {
-                                text: "search"
-                                iconSize: 19
-                                color: root.mode === "SEARCH" ? theme.accentPrimary : theme.textMuted
-                            }
-
-                            TextInput {
-                                id: searchInput
-                                Layout.fillWidth: true
-                                verticalAlignment: TextInput.AlignVCenter
-                                font.pixelSize: 14
-                                color: theme.textPrimary
-                                selectionColor: theme.activeRowStart
-                                clip: true
-
-                                Text {
+                                MaterialSymbol {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    visible: searchInput.text.length === 0
-                                    text: root.activeTab === "wifi" ? "Search networks..." : "Search devices..."
-                                    font.pixelSize: 14
-                                    color: theme.textMuted
+                                    text: root.activeTab === "wifi"
+                                        ? (root.isRadioOn ? "wifi" : "wifi_off")
+                                        : (root.isRadioOn ? "bluetooth" : "bluetooth_disabled")
+                                    iconSize: 19
+                                    color: theme.accentBright
                                 }
 
-                                onActiveFocusChanged: {
-                                    if (activeFocus) root.mode = "SEARCH";
-                                    else if (root.mode === "SEARCH") root.mode = "NORMAL";
-                                }
+                                Rectangle {
+                                    readonly property int badgeCount: root.activeTab === "wifi"
+                                        ? root.wifiCount
+                                        : (root.btConnectedCount > 0 ? root.btConnectedCount : root.btVisibleCount)
+                                    visible: badgeCount > 0
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    height: 18
+                                    width: Math.max(18, modeCountTxt.implicitWidth + 8)
+                                    radius: 4
+                                    color: theme.inputBg
+                                    border.width: 1
+                                    border.color: theme.borderSoft
 
-                                onTextChanged: root.searchQuery = text
-
-                                Keys.onPressed: event => {
-                                    if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                                        root.mode = "NORMAL";
-                                        root.forceActiveFocus();
-                                        event.accepted = true;
-                                    } else if (event.key === Qt.Key_Escape) {
-                                        searchInput.text = "";
-                                        root.searchQuery = "";
-                                        root.mode = "NORMAL";
-                                        root.forceActiveFocus();
-                                        event.accepted = true;
-                                    }
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.preferredWidth: 24
-                                Layout.preferredHeight: 24
-                                radius: 5
-                                color: theme.keycapBg
-                                border.width: 1
-                                border.color: theme.keycapBorder
-
-                                StyledText {
-                                    anchors.centerIn: parent
-                                    text: searchInput.text.length > 0 ? "×" : "/"
-                                    font.family: Appearance.font.family.monospace
-                                    font.pixelSize: 12
-                                    font.weight: Font.Bold
-                                    color: theme.textSecondary
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        if (searchInput.text.length > 0) {
-                                            searchInput.text = "";
-                                            root.searchQuery = "";
-                                            root.forceActiveFocus();
-                                        } else {
-                                            searchInput.forceActiveFocus();
-                                        }
+                                    StyledText {
+                                        id: modeCountTxt
+                                        anchors.centerIn: parent
+                                        text: String(parent.badgeCount)
+                                        font.family: Appearance.font.family.monospace
+                                        font.pixelSize: 10
+                                        font.weight: Font.Bold
+                                        color: theme.textPrimary
                                     }
                                 }
                             }
                         }
-                    }
 
-                    Item { Layout.fillWidth: true }
+                        Rectangle {
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: 22
+                            color: theme.dividerColor
+                            Layout.alignment: Qt.AlignVCenter
+                        }
 
-                    // Radio Power Switch Pill (p)
-                    Rectangle {
-                        Layout.preferredHeight: 34
-                        Layout.preferredWidth: radioPillRow.implicitWidth + 16
-                        radius: 17
-                        color: root.isRadioOn ? theme.cardBg : theme.inputBg
-                        border.width: 1
-                        border.color: root.isRadioOn ? theme.accentPrimary : theme.dividerColor
+                        // Inline Search Prompt (matching Clipboard's `search >` ribbon)
+                        MaterialSymbol {
+                            text: "search"
+                            iconSize: 18
+                            color: root.mode === "SEARCH" ? theme.accentBright : theme.textSecondary
+                            Layout.alignment: Qt.AlignVCenter
+                        }
 
-                        Row {
-                            id: radioPillRow
-                            anchors.centerIn: parent
-                            spacing: 8
+                        Text {
+                            text: ">"
+                            font.family: theme.monoFont
+                            font.pixelSize: 16
+                            font.weight: Font.Bold
+                            color: theme.accentBright
+                            Layout.alignment: Qt.AlignVCenter
+                        }
+
+                        TextInput {
+                            id: searchInput
+                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignVCenter
+                            verticalAlignment: TextInput.AlignVCenter
+                            font.family: theme.uiFont
+                            font.pixelSize: 15
+                            color: theme.textPrimary
+                            selectionColor: theme.accentPrimary
+                            selectedTextColor: theme.accentForeground
+                            clip: true
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: searchInput.text.length === 0
+                                text: root.activeTab === "wifi" ? "Filter Wi-Fi networks..." : "Filter Bluetooth devices..."
+                                font.family: theme.uiFont
+                                font.pixelSize: 15
+                                color: theme.textMuted
+                            }
+
+                            onActiveFocusChanged: {
+                                if (activeFocus) root.mode = "SEARCH";
+                                else if (root.mode === "SEARCH") root.mode = "NORMAL";
+                            }
+
+                            onTextChanged: root.searchQuery = text
+
+                            Keys.onPressed: event => {
+                                if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                    root.mode = "NORMAL";
+                                    root.forceActiveFocus();
+                                    event.accepted = true;
+                                } else if (event.key === Qt.Key_Escape) {
+                                    searchInput.text = "";
+                                    root.searchQuery = "";
+                                    root.mode = "NORMAL";
+                                    root.forceActiveFocus();
+                                    event.accepted = true;
+                                }
+                            }
+                        }
+
+                        Rectangle {
+                            Layout.preferredWidth: 24
+                            Layout.preferredHeight: 24
+                            Layout.alignment: Qt.AlignVCenter
+                            radius: 5
+                            color: theme.keycapBg
+                            border.width: 1
+                            border.color: theme.keycapBorder
 
                             StyledText {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: root.isRadioOn ? "ON" : "OFF"
+                                anchors.centerIn: parent
+                                text: searchInput.text.length > 0 ? "×" : "/"
                                 font.family: Appearance.font.family.monospace
                                 font.pixelSize: 12
                                 font.weight: Font.Bold
-                                color: root.isRadioOn ? theme.textPrimary : theme.textMuted
+                                color: theme.textSecondary
                             }
 
-                            Rectangle {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 32
-                                height: 18
-                                radius: 9
-                                color: root.isRadioOn ? theme.accentPrimary : theme.keycapBg
-                                border.width: 1
-                                border.color: root.isRadioOn ? theme.accentPrimary : theme.keycapBorder
-
-                                Rectangle {
-                                    width: 12
-                                    height: 12
-                                    radius: 6
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    x: root.isRadioOn ? parent.width - width - 3 : 3
-                                    color: root.isRadioOn ? theme.accentForeground : theme.textMuted
-                                    Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    if (searchInput.text.length > 0) {
+                                        searchInput.text = "";
+                                        root.searchQuery = "";
+                                        root.forceActiveFocus();
+                                    } else {
+                                        searchInput.forceActiveFocus();
+                                    }
                                 }
                             }
                         }
 
-                        CyberToolTip {
-                            theme: theme
-                            shown: radioPillMouse.containsMouse
-                            text: "Toggle Radio Power (p)"
+                        // Radio Power Switch Pill (p)
+                        Rectangle {
+                            Layout.preferredHeight: 34
+                            Layout.preferredWidth: radioPillRow.implicitWidth + 16
+                            Layout.alignment: Qt.AlignVCenter
+                            radius: 7
+                            color: root.isRadioOn ? theme.cardFocusBg : theme.chipBg
+                            border.width: 1
+                            border.color: radioPillMouse.containsMouse ? theme.borderBright : (root.isRadioOn ? theme.borderStrong : theme.borderSoft)
+
+                            Row {
+                                id: radioPillRow
+                                anchors.centerIn: parent
+                                spacing: 7
+
+                                StyledText {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: root.isRadioOn ? "ON" : "OFF"
+                                    font.family: Appearance.font.family.monospace
+                                    font.pixelSize: 11
+                                    font.weight: Font.Bold
+                                    color: root.isRadioOn ? theme.accentBright : theme.textMuted
+                                }
+
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 30
+                                    height: 16
+                                    radius: 8
+                                    color: root.isRadioOn ? theme.accentPrimary : theme.inputBg
+                                    border.width: 1
+                                    border.color: root.isRadioOn ? theme.borderBright : theme.borderSoft
+
+                                    Rectangle {
+                                        width: 10
+                                        height: 10
+                                        radius: 5
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        x: root.isRadioOn ? parent.width - width - 3 : 3
+                                        color: root.isRadioOn ? theme.accentForeground : theme.textMuted
+                                        Behavior on x { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
+                                    }
+                                }
+                            }
+
+                            FE.CyberToolTip {
+                                theme: theme
+                                shown: radioPillMouse.containsMouse
+                                text: "Toggle Radio Power (p)"
+                            }
+                            MouseArea {
+                                id: radioPillMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.toggleRadioPower();
+                                    root.forceActiveFocus();
+                                }
+                            }
                         }
-                        MouseArea {
-                            id: radioPillMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                root.toggleRadioPower();
-                                root.forceActiveFocus();
+
+                        // Rescan Button (r)
+                        Rectangle {
+                            Layout.preferredWidth: 34
+                            Layout.preferredHeight: 34
+                            Layout.alignment: Qt.AlignVCenter
+                            radius: 7
+                            color: scanMouse.containsMouse || root.isScanning ? ColorUtils.applyAlpha(theme.accentPrimary, 0.18) : theme.chipBg
+                            border.width: 1
+                            border.color: root.isScanning || scanMouse.containsMouse ? theme.borderBright : theme.borderSoft
+
+                            MaterialSymbol {
+                                anchors.centerIn: parent
+                                text: "sync"
+                                iconSize: 19
+                                color: root.isScanning ? theme.accentBright : theme.textPrimary
+
+                                RotationAnimation on rotation {
+                                    loops: Animation.Infinite
+                                    running: root.isScanning
+                                    from: 0
+                                    to: 360
+                                    duration: 950
+                                }
+                            }
+
+                            FE.CyberToolTip {
+                                theme: theme
+                                shown: scanMouse.containsMouse
+                                text: "Rescan (r)"
+                            }
+                            MouseArea {
+                                id: scanMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.triggerRescan();
+                                    root.forceActiveFocus();
+                                }
+                            }
+                        }
+
+                        // Help Button (?)
+                        Rectangle {
+                            Layout.preferredWidth: 34
+                            Layout.preferredHeight: 34
+                            Layout.alignment: Qt.AlignVCenter
+                            radius: 7
+                            color: root.showHelp ? theme.accentPrimary : (helpBtnMouse.containsMouse ? ColorUtils.applyAlpha(theme.accentPrimary, 0.18) : theme.chipBg)
+                            border.width: 1
+                            border.color: root.showHelp || helpBtnMouse.containsMouse ? theme.borderBright : theme.borderSoft
+
+                            MaterialSymbol {
+                                anchors.centerIn: parent
+                                text: "help_outline"
+                                iconSize: 18
+                                color: root.showHelp ? theme.accentForeground : theme.textPrimary
+                            }
+                            FE.CyberToolTip {
+                                theme: theme
+                                shown: helpBtnMouse.containsMouse
+                                text: "Keybindings (?)"
+                            }
+                            MouseArea {
+                                id: helpBtnMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    root.showHelp = !root.showHelp;
+                                    root.forceActiveFocus();
+                                }
+                            }
+                        }
+
+                        // Close Button (Esc)
+                        Rectangle {
+                            Layout.preferredWidth: 34
+                            Layout.preferredHeight: 34
+                            Layout.alignment: Qt.AlignVCenter
+                            radius: 7
+                            color: closeBtnMouse.containsMouse ? theme.dangerBg : theme.chipBg
+                            border.width: 1
+                            border.color: closeBtnMouse.containsMouse ? theme.dangerColor : theme.borderSoft
+
+                            MaterialSymbol {
+                                anchors.centerIn: parent
+                                text: "close"
+                                iconSize: 18
+                                color: closeBtnMouse.containsMouse ? theme.dangerColor : theme.textPrimary
+                            }
+                            MouseArea {
+                                id: closeBtnMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.dismiss()
                             }
                         }
                     }
-
-                    // Rescan Button (r)
-                    Rectangle {
-                        Layout.preferredWidth: 36
-                        Layout.preferredHeight: 36
-                        radius: 9
-                        color: scanMouse.containsMouse || root.isScanning ? theme.hoverRowBg : theme.cardBg
-                        border.width: 1
-                        border.color: root.isScanning ? theme.accentPrimary : theme.dividerColor
-
-                        MaterialSymbol {
-                            anchors.centerIn: parent
-                            text: "sync"
-                            iconSize: 20
-                            color: root.isScanning ? theme.accentPrimary : theme.textPrimary
-
-                            RotationAnimation on rotation {
-                                loops: Animation.Infinite
-                                running: root.isScanning
-                                from: 0
-                                to: 360
-                                duration: 950
-                            }
-                        }
-
-                        CyberToolTip {
-                            theme: theme
-                            shown: scanMouse.containsMouse
-                            text: "Rescan (r)"
-                        }
-                        MouseArea {
-                            id: scanMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                root.triggerRescan();
-                                root.forceActiveFocus();
-                            }
-                        }
-                    }
-
-                    // Help Button (?)
-                    Rectangle {
-                        Layout.preferredWidth: 36
-                        Layout.preferredHeight: 36
-                        radius: 9
-                        color: helpBtnMouse.containsMouse || root.showHelp ? theme.hoverRowBg : "transparent"
-                        border.width: 1
-                        border.color: root.showHelp ? theme.accentPrimary : "transparent"
-
-                        MaterialSymbol {
-                            anchors.centerIn: parent
-                            text: "help_outline"
-                            iconSize: 20
-                            color: root.showHelp || helpBtnMouse.containsMouse ? theme.accentPrimary : theme.textSecondary
-                        }
-                        CyberToolTip {
-                            theme: theme
-                            shown: helpBtnMouse.containsMouse
-                            text: "Keybindings (?)"
-                        }
-                        MouseArea {
-                            id: helpBtnMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                root.showHelp = !root.showHelp;
-                                root.forceActiveFocus();
-                            }
-                        }
-                    }
-
-                    // Close Button (Esc)
-                    Rectangle {
-                        Layout.preferredWidth: 36
-                        Layout.preferredHeight: 36
-                        radius: 9
-                        color: closeBtnMouse.containsMouse ? theme.dangerBg : "transparent"
-
-                        MaterialSymbol {
-                            anchors.centerIn: parent
-                            text: "close"
-                            iconSize: 21
-                            color: closeBtnMouse.containsMouse ? theme.dangerColor : theme.textSecondary
-                        }
-                        MouseArea {
-                            id: closeBtnMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: root.dismiss()
-                        }
-                    }
-                }
-
-                // Horizontal Hairline Divider under header
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 1
-                    color: theme.dividerColor
                 }
 
                 // 2. TOP MODAL STRIP (Password Input / Confirm Forget / Status / Errors)
@@ -1098,17 +1081,28 @@ Item {
                     }
                 }
 
-                // 3. MAIN SPLIT WORKSPACE (~50% LIST | ~50% INSPECTOR)
+                // 3. TWO-COLUMN CHAMFERED PANES (58% List / 42% Live Telemetry Inspector)
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    spacing: 14
+                    spacing: 12
 
-                    // LEFT PANE: CATEGORIZED WI-FI / BLUETOOTH LIST
-                    Item {
+                    // LEFT CHAMFERED PANE: CATEGORIZED WI-FI / BLUETOOTH LIST
+                    ChamferedFrame {
                         Layout.fillWidth: true
-                        Layout.preferredWidth: 1
+                        Layout.preferredWidth: 58
                         Layout.fillHeight: true
+                        fillColor: theme.paneBg
+                        borderColor: theme.borderStrong
+                        innerGlowColor: theme.innerGlow
+                        borderWidth: 1.3
+                        chamfer: 12
+
+                        Item {
+                            anchors {
+                                fill: parent
+                                margins: 14
+                            }
 
                         ListView {
                             id: deviceListView
@@ -1342,20 +1336,25 @@ Item {
                                 color: theme.textSecondary
                             }
                         }
+                        }
                     }
 
-                    // Center Vertical Hairline Divider
-                    Rectangle {
-                        Layout.preferredWidth: 1
-                        Layout.fillHeight: true
-                        color: theme.dividerColor
-                    }
-
-                    // RIGHT PANE: LIVE TELEMETRY & ACTION INSPECTOR
-                    Item {
+                    // RIGHT CHAMFERED PANE: LIVE TELEMETRY & ACTION INSPECTOR
+                    ChamferedFrame {
                         Layout.fillWidth: true
-                        Layout.preferredWidth: 1
+                        Layout.preferredWidth: 42
                         Layout.fillHeight: true
+                        fillColor: theme.paneBg
+                        borderColor: theme.borderStrong
+                        innerGlowColor: theme.innerGlow
+                        borderWidth: 1.3
+                        chamfer: 12
+
+                        Item {
+                            anchors {
+                                fill: parent
+                                margins: 16
+                            }
 
                         ColumnLayout {
                             visible: root.hasSelection
@@ -1782,92 +1781,62 @@ Item {
                             font.pixelSize: 14
                             color: theme.textMuted
                         }
+                        }
                     }
                 }
 
-                // 4. BOTTOM NEOVIM STATUS & KEYCAP FOOTER
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.rightMargin: 72
-                    Layout.preferredHeight: 34
-                    spacing: 10
+                // 4. BOTTOM DETACHED CHAMFERED TACTICAL FOOTER PILL (matching Clipboard)
+                ChamferedFrame {
+                    Layout.alignment: Qt.AlignHCenter
+                    implicitWidth: footerRow.implicitWidth + 32
+                    implicitHeight: 32
+                    fillColor: theme.paneBg
+                    borderColor: theme.borderSoft
+                    innerGlowColor: "transparent"
+                    borderWidth: 1.1
+                    chamfer: 7
 
-                    Rectangle {
-                        Layout.preferredHeight: 26
-                        Layout.preferredWidth: modeLbl.implicitWidth + 18
-                        radius: 6
-                        color: {
-                            if (root.mode === "SEARCH") return theme.badgeSearch;
-                            if (root.mode === "PASSWORD") return theme.badgePassword;
-                            if (root.mode === "CONFIRM") return theme.dangerColor;
-                            return theme.badgeNormal;
-                        }
-
-                        StyledText {
-                            id: modeLbl
-                            anchors.centerIn: parent
-                            text: root.pendingKey ? `${root.mode} (${root.pendingKey}…)` : root.mode
-                            font.family: Appearance.font.family.monospace
-                            font.pixelSize: 12
-                            font.weight: Font.Bold
-                            color: theme.accentForeground
-                        }
-                    }
-
-                    StyledText {
-                        text: root.currentRows.length > 0 ? `${root.currentCursor + 1} / ${root.currentRows.length}` : "0 / 0"
-                        font.family: Appearance.font.family.monospace
-                        font.pixelSize: 13
-                        color: theme.textSecondary
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    Row {
+                    RowLayout {
+                        id: footerRow
+                        anchors.centerIn: parent
                         spacing: 10
+
+                        Text {
+                            text: root.pendingKey ? `[ ${root.mode} (${root.pendingKey}…) ]` : `[ ${root.mode} ]`
+                            font.family: theme.monoFont
+                            font.pixelSize: 11
+                            font.weight: Font.Bold
+                            color: {
+                                if (root.mode === "SEARCH") return theme.badgeSearch;
+                                if (root.mode === "PASSWORD") return theme.badgePassword;
+                                if (root.mode === "CONFIRM") return theme.dangerColor;
+                                return theme.accentBright;
+                            }
+                        }
+
+                        Text {
+                            text: root.currentRows.length > 0 ? `${root.currentCursor + 1}/${root.currentRows.length}` : "0/0"
+                            font.family: theme.monoFont
+                            font.pixelSize: 11
+                            color: theme.textSecondary
+                        }
 
                         Repeater {
                             model: [
-                                { key: "Tab", label: "Switch" },
-                                { key: "j/k", label: "Nav" },
-                                { key: "Enter", label: "Toggle" },
-                                { key: "r", label: "Scan" },
-                                { key: "f", label: "Forget" },
-                                { key: "?", label: "Help" },
-                                { key: "Esc", label: "Close" }
+                                "[ j/k Nav ]",
+                                "[ Enter Toggle ]",
+                                "[ r Scan ]",
+                                "[ f Forget ]",
+                                "[ p Radio ]",
+                                "[ ? Help ]",
+                                "[ Esc Close ]"
                             ]
-
-                            delegate: Row {
-                                id: footerCap
-                                required property var modelData
-                                spacing: 5
-                                anchors.verticalCenter: parent.verticalCenter
-
-                                Rectangle {
-                                    height: 24
-                                    width: capTxt.implicitWidth + 12
-                                    radius: 5
-                                    color: theme.keycapBg
-                                    border.width: 1
-                                    border.color: theme.keycapBorder
-                                    anchors.verticalCenter: parent.verticalCenter
-
-                                    StyledText {
-                                        id: capTxt
-                                        anchors.centerIn: parent
-                                        text: footerCap.modelData.key
-                                        font.family: Appearance.font.family.monospace
-                                        font.pixelSize: 12
-                                        color: theme.textPrimary
-                                    }
-                                }
-
-                                StyledText {
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: footerCap.modelData.label
-                                    font.pixelSize: 12
-                                    color: theme.textSecondary
-                                }
+                            delegate: Text {
+                                required property string modelData
+                                text: modelData
+                                font.family: theme.monoFont
+                                font.pixelSize: 11
+                                color: theme.textMuted
                             }
                         }
                     }

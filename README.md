@@ -1,6 +1,6 @@
-# Hyprland + Quickshell Cockpit Dotfiles
+# Hyprland + Quickshell Dotfiles
 
-A custom keyboard-first Arch Linux desktop powered by **Hyprland (`>= 0.55.0` Lua config)** and a **Quickshell** avionics HUD shell with dynamic OKLab wallpaper color extraction, compiled Qt6 GLSL shaders, and zero-scrim frosted glass panels.
+A custom keyboard-first Arch Linux desktop powered by **Hyprland (`>= 0.55.0` Lua config)** and a **Quickshell** avionics HUD shell with dynamic wallpaper color extraction, compiled Qt6 GLSL shaders, and zero-scrim frosted glass panels.
 
 ---
 

@@ -205,7 +205,6 @@ Item {
                     dangerAccent: true
                     tooltip: Translation.tr("Session / Power")
                     onTriggered: {
-                        root.requestClose();
                         GlobalStates.sessionOpen = true;
                     }
                 }

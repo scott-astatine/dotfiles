@@ -30,7 +30,7 @@ Item {
 
     readonly property bool hasMedia: mediaCard.hasMedia
     readonly property int desiredPanelHeight: hasMedia ? 942 : 632
-    readonly property bool isInteractiveOverlayActive: audioDialogOpen || cheatsheetOpen
+    readonly property bool isInteractiveOverlayActive: audioDialogOpen || cheatsheetOpen || GlobalStates.sessionOpen
     readonly property bool glitchEligible: panelOpen && !closing && !panelHover.hovered && !isInteractiveOverlayActive
 
     SidebarRightTheme {
@@ -95,7 +95,7 @@ Item {
     }
 
     function ensureFocus() {
-        if (!audioDialogOpen) {
+        if (!audioDialogOpen && !GlobalStates.sessionOpen) {
             keyScope.forceActiveFocus();
         }
     }
@@ -113,9 +113,25 @@ Item {
                 root.cheatsheetOpen = false;
             }
         }
+
+        function onSessionOpenChanged() {
+            if (GlobalStates.sessionOpen) {
+                root.haltAllGlitches();
+                root.audioDialogOpen = false;
+                root.cheatsheetOpen = false;
+                Qt.callLater(() => sessionPowerPopup.focusFirstAction());
+            } else {
+                Qt.callLater(() => root.ensureFocus());
+            }
+        }
     }
 
-    Component.onCompleted: Qt.callLater(() => root.ensureFocus())
+    Component.onCompleted: Qt.callLater(() => {
+        if (GlobalStates.sessionOpen)
+            sessionPowerPopup.focusFirstAction();
+        else
+            root.ensureFocus();
+    })
 
     implicitWidth: sidebarWidth
     implicitHeight: desiredPanelHeight
@@ -127,6 +143,14 @@ Item {
 
         Keys.onPressed: (event) => {
             if (root.audioDialogOpen) return;
+
+            if (GlobalStates.sessionOpen) {
+                if (event.key === Qt.Key_Escape) {
+                    GlobalStates.sessionOpen = false;
+                    event.accepted = true;
+                }
+                return;
+            }
 
             const shift = Boolean(event.modifiers & Qt.ShiftModifier);
 
@@ -490,6 +514,18 @@ Item {
                     }
                 }
             }
+        }
+    }
+
+    PowerDialog {
+        id: sessionPowerPopup
+        anchors.fill: parent
+        theme: theme
+        shown: root.panelOpen && GlobalStates.sessionOpen
+        backdropSource: keyScope
+        onDismiss: {
+            GlobalStates.sessionOpen = false;
+            root.ensureFocus();
         }
     }
 

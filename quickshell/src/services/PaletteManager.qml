@@ -382,8 +382,9 @@ Singleton {
     function applyCursorSize(sizePx: int): void {
         if (Directories.isGreeterMode) return;
         const sz = Math.max(16, Math.min(96, Math.round(sizePx)));
+        const script = `${FileUtils.trimFileProtocol(Directories.scriptPath)}/cursor/generate_cursor.py`;
         Quickshell.execDetached(["hyprctl", "setcursor", "Cockpit-HUD", `${sz}`]);
-        Quickshell.execDetached(["gsettings", "set", "org.gnome.desktop.interface", "cursor-size", `${sz}`]);
+        Quickshell.execDetached(["python3", script, "--sync-only", "--size", `${sz}`]);
     }
 
     Connections {

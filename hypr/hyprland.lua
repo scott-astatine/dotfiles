@@ -92,6 +92,7 @@ if nvidiaIcd then
 	hl.env("NVD_BACKEND", "direct")
 end
 hl.env("ELECTRON_OZONE_PLATFORM_HINT", "auto")
+hl.env("STEAM_FORCE_DESKTOPUI_SCALING", "1.6")
 
 -------------------
 ---- AUTOSTART ----
@@ -107,6 +108,7 @@ hl.on("hyprland.start", function()
 	-- hl.exec_cmd("vocalinux")
 	hl.exec_cmd('if [ -n "$HYPR_BLUETOOTH_DEVICE" ]; then bluetoothctl connect "$HYPR_BLUETOOTH_DEVICE"; fi')
 	hl.exec_cmd("gsettings set org.gnome.desktop.interface gtk-color-scheme dark")
+	hl.exec_cmd("[ -f ~/.Xresources ] && xrdb -merge ~/.Xresources")
 	hl.exec_cmd("fcitx5 -d")
 end)
 

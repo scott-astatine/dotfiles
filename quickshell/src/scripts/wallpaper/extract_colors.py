@@ -1357,10 +1357,14 @@ def write_external_integrations(state: dict[str, Any], apply_terminal: bool = Tr
         f"  surface = \"{found['surface']}\",\n"
         f"  surface_container = \"{found['elevatedSurface']}\",\n"
         f"  primary = \"{acc['primary']}\",\n"
+        f"  on_primary = \"{m3['on_primary']}\",\n"
         f"  secondary = \"{acc['secondary']}\",\n"
+        f"  on_secondary = \"{m3['on_secondary']}\",\n"
         f"  tertiary = \"{acc['tertiary']}\",\n"
+        f"  on_tertiary = \"{m3['on_tertiary']}\",\n"
         f"  on_surface = \"{typo['textPrimary']}\",\n"
         f"  error_container = \"{status['destructiveContainer']}\",\n"
+        f"  on_error_container = \"{m3['on_error_container']}\",\n"
         "}\n"
     )
     atomic_write_text(nvim_colors_path, nvim_lua)

@@ -50,7 +50,7 @@ TARGET_ICON_DIR = DATA_HOME / "icons" / THEME_NAME
 LEGACY_ICON_LINK = Path.home() / ".icons" / THEME_NAME
 
 HYPR_SIZES = (64, 128)
-XCURSOR_SIZES = (24, 32, 48)
+XCURSOR_SIZES = (24, 32, 48, 64)
 ANIM_FRAME_COUNT = 12
 ANIM_DELAY_MS = 50
 
@@ -822,8 +822,76 @@ def _update_gtk_settings(ini_path: Path, theme_name: str, size_px: int) -> None:
     ini_path.write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
+def _update_xresources(theme_name: str, size_px: int) -> None:
+    """Merge Xcursor.theme and Xcursor.size into ~/.Xresources and live xrdb."""
+    xres_path = Path.home() / ".Xresources"
+    lines = xres_path.read_text(encoding="utf-8").splitlines() if xres_path.is_file() else []
+    out: list[str] = []
+    wrote_theme = False
+    wrote_size = False
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("Xcursor.theme:"):
+            out.append(f"Xcursor.theme: {theme_name}")
+            wrote_theme = True
+        elif stripped.startswith("Xcursor.size:"):
+            out.append(f"Xcursor.size: {size_px}")
+            wrote_size = True
+        else:
+            out.append(line)
+    if not wrote_theme:
+        out.append(f"Xcursor.theme: {theme_name}")
+    if not wrote_size:
+        out.append(f"Xcursor.size: {size_px}")
+    xres_path.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+    if shutil.which("xrdb") and os.environ.get("DISPLAY"):
+        subprocess.run(["xrdb", "-merge", str(xres_path)], capture_output=True)
+
+
+def _sync_session_env(theme_name: str, size_px: int) -> None:
+    """Update activation environment so newly launched XWayland/Steam apps get the latest size."""
+    pairs = [
+        f"XCURSOR_THEME={theme_name}",
+        f"XCURSOR_SIZE={size_px}",
+        f"HYPRCURSOR_THEME={theme_name}",
+        f"HYPRCURSOR_SIZE={size_px}",
+    ]
+    if shutil.which("systemctl"):
+        subprocess.run(["systemctl", "--user", "set-environment", *pairs], capture_output=True)
+    if shutil.which("dbus-update-activation-environment"):
+        env = dict(os.environ)
+        for p in pairs:
+            k, v = p.split("=", 1)
+            env[k] = v
+        subprocess.run(
+            ["dbus-update-activation-environment", "--systemd", "XCURSOR_THEME", "XCURSOR_SIZE", "HYPRCURSOR_THEME", "HYPRCURSOR_SIZE"],
+            env=env,
+            capture_output=True,
+        )
+
+
+def _xcursor_has_size(xcur_path: Path, target_size: int) -> bool:
+    """Check whether an existing Xcursor binary already contains target_size."""
+    try:
+        data = xcur_path.read_bytes()
+        if len(data) < 16 or data[:4] != b"Xcur":
+            return False
+        _, header_size, _, ntoc = struct.unpack_from("<4sIII", data, 0)
+        for i in range(ntoc):
+            off = header_size + i * 12
+            if off + 12 > len(data):
+                break
+            entry_type, subtype, _ = struct.unpack_from("<III", data, off)
+            if entry_type == 0xFFFD0002 and subtype == target_size:
+                return True
+    except Exception:
+        pass
+    return False
+
+
 def _sync_system_cursor_config(size_px: int, bounce: bool = True) -> None:
-    """Keep GTK3, GTK4, gsettings, and default Xcursor fallback synced with Cockpit-HUD."""
+    """Keep GTK3, GTK4, gsettings, xrdb, session env, and default Xcursor fallback synced with Cockpit-HUD."""
     default_index = (
         "[Icon Theme]\n"
         "Name=Default\n"
@@ -842,6 +910,9 @@ def _sync_system_cursor_config(size_px: int, bounce: bool = True) -> None:
             subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", "default"], capture_output=True)
         subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", THEME_NAME], capture_output=True)
         subprocess.run(["gsettings", "set", "org.gnome.desktop.interface", "cursor-size", str(size_px)], capture_output=True)
+
+    _update_xresources(THEME_NAME, size_px)
+    _sync_session_env(THEME_NAME, size_px)
 
 
 def build_cursor_theme(reload_hypr: bool = True, force: bool = False, style: str | None = None) -> Path | None:
@@ -897,9 +968,10 @@ def build_cursor_theme(reload_hypr: bool = True, force: bool = False, style: str
                 meta_lines.append(f"define_override = {ov}")
             (sdir / "meta.hl").write_text("\n".join(meta_lines) + "\n", encoding="utf-8")
 
-            # Build multi-size Xcursor binary (24, 32, 48)
+            # Build multi-size Xcursor binary (standard sizes + active custom size)
+            xcursor_sizes = sorted(set(XCURSOR_SIZES) | {cfg_size})
             xframes: list[tuple[int, int, int, int, bytes]] = []
-            for xsz in XCURSOR_SIZES:
+            for xsz in xcursor_sizes:
                 hx_px = max(0, min(xsz - 1, round(sh["hx"] * xsz)))
                 hy_px = max(0, min(xsz - 1, round(sh["hy"] * xsz)))
                 for im in frames:
@@ -965,7 +1037,21 @@ def main() -> int:
     parser.add_argument("--no-reload", action="store_true", help="Skip calling hyprctl setcursor")
     parser.add_argument("--force", action="store_true", help="Build even if themeSync is false")
     parser.add_argument("--style", default=None, help="Cursor suite (valkyrie, reaper, gremlin, nitro)")
+    parser.add_argument("--sync-only", action="store_true", help="Only sync GTK/gsettings/xrdb/env (rebuild only if size missing)")
+    parser.add_argument("--size", type=int, default=None, help="Override cursor size when syncing")
     args = parser.parse_args()
+
+    if args.sync_only:
+        cfg_size, cfg_style, _ = _read_cursor_cfg()
+        sz = max(16, min(96, args.size if args.size is not None else cfg_size))
+        left_ptr_xcur = TARGET_ICON_DIR / "cursors" / "left_ptr"
+        if not _xcursor_has_size(left_ptr_xcur, sz):
+            out = build_cursor_theme(reload_hypr=not args.no_reload, force=True, style=args.style or cfg_style)
+            print(f"[CURSOR_OK] Rebuilt {THEME_NAME} to include {sz}px at {out}")
+        else:
+            _sync_system_cursor_config(sz, bounce=False)
+            print(f"[CURSOR_SYNC] Synced GTK/gsettings/xrdb/env to {sz}px")
+        return 0
 
     out = build_cursor_theme(reload_hypr=not args.no_reload, force=args.force, style=args.style)
     if out:

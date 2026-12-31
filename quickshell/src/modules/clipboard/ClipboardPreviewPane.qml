@@ -64,6 +64,58 @@ Item {
     }
     readonly property string timestampLine: entryId ? Cliphist.formatCopiedTimestamp(entryId) : ""
 
+    function handleEditorKey(editor, event, isMultiline) {
+        const ctrl = Boolean(event.modifiers & Qt.ControlModifier);
+        if (!ctrl) return false;
+
+        if (event.key === Qt.Key_H) {
+            editor.cursorPosition = Math.max(0, editor.cursorPosition - 1);
+            event.accepted = true;
+            return true;
+        }
+        if (event.key === Qt.Key_L) {
+            editor.cursorPosition = Math.min(editor.length, editor.cursorPosition + 1);
+            event.accepted = true;
+            return true;
+        }
+        if (isMultiline && event.key === Qt.Key_N) {
+            const cr = editor.cursorRectangle;
+            editor.cursorPosition = editor.positionAt(cr.x, Math.min(Math.max(0, editor.height - 1), cr.y + cr.height * 1.5));
+            event.accepted = true;
+            return true;
+        }
+        if (isMultiline && event.key === Qt.Key_P) {
+            const cr = editor.cursorRectangle;
+            editor.cursorPosition = editor.positionAt(cr.x, Math.max(0, cr.y - cr.height * 0.5));
+            event.accepted = true;
+            return true;
+        }
+        if (event.key === Qt.Key_W) {
+            if (editor.selectionStart !== editor.selectionEnd) {
+                editor.remove(editor.selectionStart, editor.selectionEnd);
+                root.draftText = editor.text;
+            } else {
+                const pos = editor.cursorPosition;
+                if (pos > 0) {
+                    const before = editor.text.slice(0, pos);
+                    let i = pos;
+                    while (i > 0 && /\s/.test(before[i - 1])) i--;
+                    const isWord = ch => /[A-Za-z0-9_\uAC00-\uD7A3\u3131-\u318E]/.test(ch);
+                    if (i > 0 && isWord(before[i - 1])) {
+                        while (i > 0 && isWord(before[i - 1])) i--;
+                    } else {
+                        while (i > 0 && !/\s/.test(before[i - 1]) && !isWord(before[i - 1])) i--;
+                    }
+                    editor.remove(i, pos);
+                    root.draftText = editor.text;
+                }
+            }
+            event.accepted = true;
+            return true;
+        }
+        return false;
+    }
+
     function _focusActiveEditor() {
         Qt.callLater(() => {
             if (!root.editing) return;
@@ -507,6 +559,8 @@ Item {
                             selectByMouse: true
                             onTextEdited: root.draftText = text
                             Keys.onPressed: event => {
+                                if (root.handleEditorKey(colorEditorInput, event, false))
+                                    return;
                                 if (event.key === Qt.Key_Escape) {
                                     root.cancelEdit(true);
                                     event.accepted = true;
@@ -622,6 +676,8 @@ Item {
                                     root.draftText = text;
                             }
                             Keys.onPressed: event => {
+                                if (root.handleEditorKey(urlEditorInput, event, true))
+                                    return;
                                 if (event.key === Qt.Key_Escape) {
                                     root.cancelEdit(true);
                                     event.accepted = true;
@@ -792,6 +848,8 @@ Item {
                     }
                     Keys.onPressed: event => {
                         if (!root.editing) return;
+                        if (root.handleEditorKey(previewEditTxt, event, true))
+                            return;
                         if (event.key === Qt.Key_Escape) {
                             root.cancelEdit(true);
                             event.accepted = true;

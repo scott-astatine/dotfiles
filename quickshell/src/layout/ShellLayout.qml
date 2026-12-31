@@ -19,6 +19,7 @@ import "../modules/screenTranslator"
 import "../modules/sessionScreen"
 import "../modules/settings"
 import "../modules/drawers/right"
+import "../modules/drawers/right/volumeMixer"
 import "../modules/overlay"
 import "../modules/connectivity"
 import "../modules/themeInspector"
@@ -29,6 +30,7 @@ Scope {
     id: root
 
     // Component loaders for all active UI views
+    AudioPanel {}
     Background {}
     Bar {}
     Cheatsheet {}

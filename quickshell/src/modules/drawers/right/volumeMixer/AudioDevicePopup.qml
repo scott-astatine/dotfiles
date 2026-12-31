@@ -4,38 +4,77 @@ import "../../../../core"
 import "../../../../core/functions"
 import "../../../../components"
 import "../../../../services"
-import "../../../fileExplorer"
+import "../../../clipboard" as Clip
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Services.Pipewire
 import Quickshell.Widgets
 
 /**
- * Cyberpunk frosted-glass Input/Output Device & Volume Mixer popup.
- * Uses clean opacity/scale transition (no vapor dissolve).
+ * Glossy frosted-glass Audio Output/Input Device & Active Streams Mixer.
+ * Supports seamless keyboard navigation across both hardware devices and active
+ * application streams (`j/k` or `Up/Down` crosses sections, `h/l` or `Left/Right`
+ * adjusts volume, `m` mutes the focused device or stream, `Enter` sets default
+ * device or toggles stream mute, `Tab`/`1`/`2` switches Output/Input).
  */
-Item {
+VaporTransitionContainer {
     id: root
+
+    openDuration: Math.round((Config.options?.appearance?.animations?.panelOpenDuration ?? 680) * (Config.options?.appearance?.animations?.speedScale ?? 1.0))
+    closeDuration: Math.round((Config.options?.appearance?.animations?.panelCloseDuration ?? 560) * (Config.options?.appearance?.animations?.speedScale ?? 1.0))
+    startDelayMs: 30
+    enableRipples: (Config.options?.appearance?.animations?.enabled ?? true) && (Config.options?.appearance?.animations?.panelRipplesEnabled ?? true)
+    glowCoreColor: theme.accentPrimary
+    glowEdgeColor: theme.accentSecondary
+
     required property var theme
-    property bool shown: false
     property bool isSink: true
+    property bool standaloneMode: true
+
+    property string focusedSection: "devices" // "devices" | "streams"
     property int focusedDeviceIdx: 0
-
-    signal dismiss()
-
-    visible: shown || opacity > 0.01
-    opacity: shown ? 1.0 : 0.0
-
-    Behavior on opacity {
-        NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
-    }
+    property int focusedStreamIdx: 0
 
     readonly property list<var> devices: isSink ? Audio.outputDevices : Audio.inputDevices
     readonly property list<var> appNodes: isSink ? Audio.outputAppNodes : Audio.inputAppNodes
     readonly property int defaultId: isSink
         ? (Pipewire.defaultAudioSink?.id ?? -1)
         : (Pipewire.defaultAudioSource?.id ?? -1)
+
+    // Exact natural heights from row metrics (avoids ListView.contentHeight binding loops)
+    readonly property int _chromeHeight: 204
+    readonly property int devicesNaturalHeight: devices.length > 0
+        ? (devices.length * 54 + (devices.length - 1) * 6)
+        : 52
+    readonly property int streamsNaturalHeight: appNodes.length > 0
+        ? (appNodes.length * 48 + (appNodes.length - 1) * 6)
+        : 56
+    readonly property int desiredHeight: _chromeHeight + devicesNaturalHeight + streamsNaturalHeight
+
+    // Restrained glossy smoked-glass palette matched to Clipboard HUD
+    readonly property color accent: theme.accentPrimary
+    readonly property color accentBright: ColorUtils.mix("#ffffff", theme.accentPrimary, 0.42)
+    readonly property color _darkBase: ColorUtils.mix("#090b0f", Appearance.semantic.background, 0.48)
+    readonly property color glassFill: ColorUtils.applyAlpha(
+        ColorUtils.mix(_darkBase, Appearance.glass.panelBg, 0.56),
+        Math.max(0.62, Math.min(0.76, Appearance.glassPanelOpacity + 0.16))
+    )
+    readonly property color cardFill: ColorUtils.applyAlpha(
+        ColorUtils.mix("#0e1016", Appearance.semantic.surface, 0.48),
+        Math.max(0.46, Math.min(0.62, Appearance.glassCardOpacity + 0.20))
+    )
+    readonly property color cardFocusFill: ColorUtils.applyAlpha(
+        ColorUtils.mix(theme.accentPrimary, "#14161e", 0.24),
+        Math.max(0.60, Math.min(0.76, Appearance.glassCardOpacity + 0.34))
+    )
+    readonly property color borderSoft: ColorUtils.applyAlpha(theme.accentPrimary, 0.30)
+    readonly property color borderStrong: ColorUtils.applyAlpha(theme.accentPrimary, 0.78)
+    readonly property color chipFill: ColorUtils.applyAlpha(
+        ColorUtils.mix(_darkBase, Appearance.glass.cardBg, 0.48),
+        Math.max(0.50, Math.min(0.68, Appearance.glassCardOpacity + 0.22))
+    )
 
     PwObjectTracker {
         objects: root.devices
@@ -44,72 +83,162 @@ Item {
         objects: root.appNodes
     }
 
-    onShownChanged: {
-        if (shown) {
-            const defIdx = devices.findIndex(d => d?.id === defaultId);
-            focusedDeviceIdx = defIdx >= 0 ? defIdx : 0;
-            panelKeyScope.forceActiveFocus();
+    function _focusDefaultDeviceOrStream() {
+        if (root.devices.length > 0) {
+            const defIdx = root.devices.findIndex(d => d?.id === root.defaultId);
+            root.focusedSection = "devices";
+            root.focusedDeviceIdx = defIdx >= 0 ? defIdx : 0;
+            root.focusedStreamIdx = 0;
+            deviceList.positionViewAtIndex(root.focusedDeviceIdx, ListView.Contain);
+        } else if (root.appNodes.length > 0) {
+            root.focusedSection = "streams";
+            root.focusedDeviceIdx = 0;
+            root.focusedStreamIdx = 0;
+            streamList.positionViewAtIndex(0, ListView.Contain);
+        } else {
+            root.focusedSection = "devices";
+            root.focusedDeviceIdx = 0;
+            root.focusedStreamIdx = 0;
         }
     }
 
-    // Scrim backdrop
-    Rectangle {
-        anchors.fill: parent
-        radius: 16
-        color: ColorUtils.applyAlpha("#000000", 0.56)
-
-        MouseArea {
-            anchors.fill: parent
-            onClicked: root.dismiss()
+    function _clampFocus() {
+        if (root.focusedSection === "streams") {
+            if (root.appNodes.length === 0) {
+                root.focusedSection = "devices";
+                root.focusedDeviceIdx = Math.max(0, Math.min(root.devices.length - 1, root.focusedDeviceIdx));
+            } else if (root.focusedStreamIdx >= root.appNodes.length) {
+                root.focusedStreamIdx = root.appNodes.length - 1;
+            }
+        } else {
+            if (root.devices.length === 0 && root.appNodes.length > 0) {
+                root.focusedSection = "streams";
+                root.focusedStreamIdx = 0;
+            } else if (root.devices.length > 0 && root.focusedDeviceIdx >= root.devices.length) {
+                root.focusedDeviceIdx = root.devices.length - 1;
+            }
         }
+    }
+
+    function moveFocus(delta) {
+        const dCount = root.devices.length;
+        const sCount = root.appNodes.length;
+        const total = dCount + sCount;
+        if (total === 0) return;
+
+        let flatIdx = root.focusedSection === "streams"
+            ? (dCount + Math.max(0, Math.min(sCount - 1, root.focusedStreamIdx)))
+            : Math.max(0, Math.min(Math.max(0, dCount - 1), root.focusedDeviceIdx));
+
+        flatIdx = Math.max(0, Math.min(total - 1, flatIdx + delta));
+
+        if (flatIdx < dCount) {
+            root.focusedSection = "devices";
+            root.focusedDeviceIdx = flatIdx;
+            deviceList.positionViewAtIndex(flatIdx, ListView.Contain);
+        } else {
+            root.focusedSection = "streams";
+            root.focusedStreamIdx = flatIdx - dCount;
+            streamList.positionViewAtIndex(root.focusedStreamIdx, ListView.Contain);
+        }
+    }
+
+    function focusedNode() {
+        if (root.focusedSection === "streams") {
+            if (root.appNodes.length === 0) return null;
+            return root.appNodes[Math.max(0, Math.min(root.appNodes.length - 1, root.focusedStreamIdx))] ?? null;
+        }
+        if (root.devices.length === 0) return null;
+        return root.devices[Math.max(0, Math.min(root.devices.length - 1, root.focusedDeviceIdx))] ?? null;
+    }
+
+    function adjustFocusedVolume(delta) {
+        const node = focusedNode();
+        if (!node?.audio) return;
+        const next = Math.max(0, Math.min(1, node.audio.volume + delta));
+        if (delta > 0 && node.audio.muted)
+            node.audio.muted = false;
+        node.audio.volume = next;
+    }
+
+    function toggleFocusedMute() {
+        const node = focusedNode();
+        if (!node?.audio) return;
+        node.audio.muted = !node.audio.muted;
+    }
+
+    function activateFocused() {
+        const node = focusedNode();
+        if (!node) return;
+        if (root.focusedSection === "devices") {
+            if (root.isSink) Audio.setDefaultSink(node);
+            else Audio.setDefaultSource(node);
+        } else if (node.audio) {
+            node.audio.muted = !node.audio.muted;
+        }
+    }
+
+    function setMode(sinkMode) {
+        if (root.isSink === sinkMode) return;
+        root.isSink = sinkMode;
+        Qt.callLater(() => root._focusDefaultDeviceOrStream());
+    }
+
+    onDevicesChanged: _clampFocus()
+    onAppNodesChanged: _clampFocus()
+
+    onOpenStarted: {
+        Qt.callLater(() => {
+            root._focusDefaultDeviceOrStream();
+            panelKeyScope.forceActiveFocus();
+        });
     }
 
     Item {
         id: panelKeyScope
-        anchors.centerIn: parent
-        width: Math.min(parent.width - 36, 520)
-        height: Math.min(parent.height - 48, 560)
-        focus: root.shown
-        scale: root.shown ? 1.0 : 0.96
-
-        Behavior on scale {
-            NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+        anchors {
+            fill: root.standaloneMode ? parent : undefined
+            margins: root.standaloneMode ? 24 : 0
         }
+        anchors.centerIn: root.standaloneMode ? undefined : parent
+        width: root.standaloneMode ? undefined : Math.min(parent.width - 48, 560)
+        height: root.standaloneMode ? undefined : Math.min(parent.height - 64, 760)
+        focus: true
+        scale: 0.96 + 0.04 * root.settleProgress
 
         Keys.onPressed: (event) => {
+            const shift = Boolean(event.modifiers & Qt.ShiftModifier);
+            const step = shift ? 0.01 : 0.05;
+
             if (event.key === Qt.Key_Escape || event.key === Qt.Key_Q) {
                 root.dismiss();
                 event.accepted = true;
             } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
-                root.isSink = !root.isSink;
-                root.focusedDeviceIdx = 0;
+                root.setMode(!root.isSink);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_1) {
+                root.setMode(true);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_2) {
+                root.setMode(false);
                 event.accepted = true;
             } else if (event.key === Qt.Key_J || event.key === Qt.Key_Down) {
-                if (root.devices.length > 0)
-                    root.focusedDeviceIdx = Math.min(root.devices.length - 1, root.focusedDeviceIdx + 1);
+                root.moveFocus(1);
                 event.accepted = true;
             } else if (event.key === Qt.Key_K || event.key === Qt.Key_Up) {
-                if (root.devices.length > 0)
-                    root.focusedDeviceIdx = Math.max(0, root.focusedDeviceIdx - 1);
+                root.moveFocus(-1);
                 event.accepted = true;
-            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                const dev = root.devices[root.focusedDeviceIdx];
-                if (dev) {
-                    if (root.isSink) Audio.setDefaultSink(dev);
-                    else Audio.setDefaultSource(dev);
-                }
+            } else if (event.key === Qt.Key_L || event.key === Qt.Key_Right || event.key === Qt.Key_Plus || event.key === Qt.Key_Equal) {
+                root.adjustFocusedVolume(step);
+                event.accepted = true;
+            } else if (event.key === Qt.Key_H || event.key === Qt.Key_Left || event.key === Qt.Key_Minus) {
+                root.adjustFocusedVolume(-step);
                 event.accepted = true;
             } else if (event.key === Qt.Key_M) {
-                const dev = root.devices[root.focusedDeviceIdx];
-                if (dev?.audio) dev.audio.muted = !dev.audio.muted;
+                root.toggleFocusedMute();
                 event.accepted = true;
-            } else if (event.key === Qt.Key_Plus || event.key === Qt.Key_Equal) {
-                const dev = root.devices[root.focusedDeviceIdx];
-                if (dev?.audio) dev.audio.volume = Math.min(1, dev.audio.volume + 0.05);
-                event.accepted = true;
-            } else if (event.key === Qt.Key_Minus) {
-                const dev = root.devices[root.focusedDeviceIdx];
-                if (dev?.audio) dev.audio.volume = Math.max(0, dev.audio.volume - 0.05);
+            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+                root.activateFocused();
                 event.accepted = true;
             }
         }
@@ -120,16 +249,56 @@ Item {
             onClicked: {}
         }
 
-        ChamferedFrame {
+        Clip.ChamferedFrame {
             anchors.fill: parent
-            theme: root.theme
-            expandedGlass: true
+            fillColor: root.glassFill
+            borderColor: root.borderStrong
+            innerGlowColor: ColorUtils.applyAlpha(root.accent, 0.14)
+            borderWidth: 1.4
             chamfer: 14
 
+            // Subtle top-edge glossy sheen strictly inside the chamfered frame
+            Rectangle {
+                anchors {
+                    top: parent.top
+                    left: parent.left
+                    right: parent.right
+                    topMargin: 2
+                    leftMargin: 16
+                    rightMargin: 16
+                }
+                height: Math.round(parent.height * 0.24)
+                radius: 8
+                opacity: 0.7
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: ColorUtils.applyAlpha("#ffffff", 0.075) }
+                    GradientStop { position: 0.45; color: ColorUtils.applyAlpha("#ffffff", 0.018) }
+                    GradientStop { position: 1.0; color: "transparent" }
+                }
+            }
+
             ColumnLayout {
+                id: mainCol
                 anchors.fill: parent
                 anchors.margins: 18
                 spacing: 12
+
+                readonly property real availableListHeight: Math.max(
+                    112,
+                    height - (root._chromeHeight - 36)
+                )
+                readonly property real deviceTargetHeight: {
+                    const dNat = root.devicesNaturalHeight;
+                    const sNat = root.streamsNaturalHeight;
+                    const avail = availableListHeight;
+                    if (dNat + sNat <= avail)
+                        return dNat;
+                    if (dNat <= avail * 0.58)
+                        return dNat;
+                    if (sNat <= avail * 0.42)
+                        return Math.max(60, avail - sNat);
+                    return Math.round(avail * 0.56);
+                }
 
                 // Header + Output/Input Segmented Mode Pill
                 RowLayout {
@@ -139,7 +308,7 @@ Item {
                     MaterialSymbol {
                         text: root.isSink ? "media_output" : "mic"
                         iconSize: 20
-                        color: root.theme.accentPrimary
+                        color: root.accentBright
                     }
 
                     Text {
@@ -152,12 +321,12 @@ Item {
 
                     // Mode Toggle Pill
                     Rectangle {
-                        Layout.preferredWidth: 158
+                        Layout.preferredWidth: 162
                         Layout.preferredHeight: 28
                         radius: 6
-                        color: root.theme.floatingBg
+                        color: root.chipFill
                         border.width: 1
-                        border.color: root.theme.cardBorder
+                        border.color: root.borderSoft
 
                         RowLayout {
                             anchors.fill: parent
@@ -166,21 +335,17 @@ Item {
 
                             ModeTab {
                                 theme: root.theme
+                                accentColor: root.accent
                                 label: "OUTPUT"
                                 active: root.isSink
-                                onClicked: {
-                                    root.isSink = true;
-                                    root.focusedDeviceIdx = 0;
-                                }
+                                onClicked: root.setMode(true)
                             }
                             ModeTab {
                                 theme: root.theme
+                                accentColor: root.accent
                                 label: "INPUT"
                                 active: !root.isSink
-                                onClicked: {
-                                    root.isSink = false;
-                                    root.focusedDeviceIdx = 0;
-                                }
+                                onClicked: root.setMode(false)
                             }
                         }
                     }
@@ -192,9 +357,9 @@ Item {
                         Layout.preferredWidth: 28
                         Layout.preferredHeight: 28
                         radius: 6
-                        color: closeMouse.containsMouse ? root.theme.dangerBg : root.theme.cardBg
+                        color: closeMouse.containsMouse ? root.theme.dangerBg : root.chipFill
                         border.width: 1
-                        border.color: closeMouse.containsMouse ? root.theme.dangerColor : root.theme.cardBorder
+                        border.color: closeMouse.containsMouse ? root.theme.dangerColor : root.borderSoft
 
                         MaterialSymbol {
                             anchors.centerIn: parent
@@ -214,24 +379,79 @@ Item {
                 }
 
                 // Section Label: Hardware Devices
-                Text {
-                    text: root.isSink
-                        ? `OUTPUT DEVICES // [${root.devices.length}]`
-                        : `INPUT DEVICES // [${root.devices.length}]`
-                    font.family: root.theme.monoFont
-                    font.pixelSize: 11
-                    font.weight: Font.Bold
-                    color: root.theme.accentPrimary
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Rectangle {
+                        width: 3
+                        height: 12
+                        radius: 2
+                        color: root.focusedSection === "devices" ? root.accentBright : ColorUtils.applyAlpha(root.theme.textMuted, 0.35)
+                    }
+
+                    Text {
+                        text: root.isSink
+                            ? `OUTPUT DEVICES // [${root.devices.length}]`
+                            : `INPUT DEVICES // [${root.devices.length}]`
+                        font.family: root.theme.monoFont
+                        font.pixelSize: 11
+                        font.weight: Font.Bold
+                        color: root.focusedSection === "devices" ? root.accentBright : root.theme.textSecondary
+                    }
                 }
 
                 // Selectable Hardware Devices List
                 ListView {
                     id: deviceList
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(220, Math.max(72, contentHeight))
+                    Layout.preferredHeight: mainCol.deviceTargetHeight
+                    rightMargin: devScrollBar.visible ? 10 : 0
                     clip: true
                     spacing: 6
+                    boundsBehavior: Flickable.StopAtBounds
                     model: root.devices
+
+                    property bool scrollBarVisible: false
+                    Timer {
+                        id: devScrollHold
+                        interval: 900
+                        repeat: false
+                        onTriggered: deviceList.scrollBarVisible = false
+                    }
+                    function _bumpScroll() {
+                        if (deviceList.contentHeight > deviceList.height + 1) {
+                            deviceList.scrollBarVisible = true;
+                            devScrollHold.restart();
+                        }
+                    }
+                    onContentYChanged: _bumpScroll()
+                    onMovingChanged: if (moving) _bumpScroll()
+
+                    ScrollBar.vertical: ScrollBar {
+                        id: devScrollBar
+                        policy: ScrollBar.AlwaysOn
+                        width: 5
+                        active: deviceList.scrollBarVisible || hovered || pressed
+                        visible: deviceList.contentHeight > deviceList.height + 1
+
+                        background: Rectangle {
+                            implicitWidth: 5
+                            radius: 3
+                            color: ColorUtils.applyAlpha("#ffffff", 0.06)
+                            opacity: devScrollBar.active ? 1.0 : 0.0
+                            Behavior on opacity { NumberAnimation { duration: 200 } }
+                        }
+                        contentItem: Rectangle {
+                            implicitWidth: 5
+                            radius: 3
+                            color: (devScrollBar.hovered || devScrollBar.pressed)
+                                ? root.accentBright
+                                : ColorUtils.applyAlpha(root.accentBright, 0.78)
+                            opacity: devScrollBar.active ? 1.0 : 0.0
+                            Behavior on opacity { NumberAnimation { duration: 200 } }
+                        }
+                    }
 
                     delegate: Rectangle {
                         id: devRow
@@ -239,20 +459,23 @@ Item {
                         required property int index
 
                         readonly property bool isDefault: modelData?.id === root.defaultId
-                        readonly property bool isFocused: index === root.focusedDeviceIdx
+                        readonly property bool isFocused: root.focusedSection === "devices" && index === root.focusedDeviceIdx
                         readonly property bool isMuted: modelData?.audio?.muted ?? false
                         readonly property int volPct: Math.round((modelData?.audio?.volume ?? 0) * 100)
 
-                        width: deviceList.width
-                        height: 52
+                        width: deviceList.width - deviceList.rightMargin
+                        height: 54
                         radius: 8
-                        color: isDefault
-                            ? root.theme.pillBg
-                            : (devHover.containsMouse ? root.theme.hoverRowBg : root.theme.cardBg)
-                        border.width: 1
-                        border.color: isDefault || isFocused
-                            ? root.theme.accentPrimary
-                            : root.theme.cardBorder
+                        color: isFocused
+                            ? root.cardFocusFill
+                            : (isDefault ? ColorUtils.applyAlpha(root.accent, 0.14) : root.cardFill)
+                        border.width: isFocused ? 1.5 : 1.0
+                        border.color: isFocused
+                            ? root.accentBright
+                            : (isDefault ? ColorUtils.applyAlpha(root.accent, 0.60) : root.borderSoft)
+
+                        Behavior on color { ColorAnimation { duration: 100 } }
+                        Behavior on border.color { ColorAnimation { duration: 100 } }
 
                         RowLayout {
                             anchors.fill: parent
@@ -265,9 +488,9 @@ Item {
                                 Layout.preferredWidth: 18
                                 Layout.preferredHeight: 18
                                 radius: 9
-                                color: devRow.isDefault ? root.theme.accentPrimary : "transparent"
+                                color: devRow.isDefault ? root.accent : "transparent"
                                 border.width: 1.5
-                                border.color: devRow.isDefault ? root.theme.accentPrimary : root.theme.textMuted
+                                border.color: devRow.isDefault ? root.accentBright : root.theme.textMuted
 
                                 MaterialSymbol {
                                     anchors.centerIn: parent
@@ -281,7 +504,7 @@ Item {
                             // Device Name + Volume Bar
                             ColumnLayout {
                                 Layout.fillWidth: true
-                                spacing: 3
+                                spacing: 4
 
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -292,8 +515,8 @@ Item {
                                         text: Audio.friendlyDeviceName(devRow.modelData)
                                         font.family: root.theme.uiFont
                                         font.pixelSize: 13
-                                        font.weight: devRow.isDefault ? Font.Bold : Font.Medium
-                                        color: devRow.isDefault ? root.theme.textPrimary : root.theme.textSecondary
+                                        font.weight: (devRow.isDefault || devRow.isFocused) ? Font.Bold : Font.Medium
+                                        color: (devRow.isDefault || devRow.isFocused) ? root.theme.textPrimary : root.theme.textSecondary
                                         elide: Text.ElideRight
                                     }
 
@@ -301,7 +524,8 @@ Item {
                                         text: devRow.isMuted ? "MUTED" : `${devRow.volPct}%`
                                         font.family: root.theme.monoFont
                                         font.pixelSize: 11
-                                        color: devRow.isMuted ? root.theme.dangerColor : root.theme.accentPrimary
+                                        font.weight: devRow.isFocused ? Font.Bold : Font.Medium
+                                        color: devRow.isMuted ? root.theme.dangerColor : root.accentBright
                                     }
                                 }
 
@@ -316,7 +540,7 @@ Item {
                                         anchors.right: parent.right
                                         height: 4
                                         radius: 2
-                                        color: ColorUtils.applyAlpha(root.theme.textMuted, 0.25)
+                                        color: ColorUtils.applyAlpha("#ffffff", 0.14)
                                     }
 
                                     Rectangle {
@@ -325,7 +549,7 @@ Item {
                                         width: Math.max(0, Math.min(parent.width, parent.width * Math.min(1, devRow.volPct / 100)))
                                         height: 4
                                         radius: 2
-                                        color: devRow.isMuted ? root.theme.textMuted : root.theme.accentPrimary
+                                        color: devRow.isMuted ? root.theme.textMuted : root.accentBright
                                     }
 
                                     MouseArea {
@@ -333,6 +557,8 @@ Item {
                                         cursorShape: Qt.PointingHandCursor
                                         function setVol(mx) {
                                             if (!devRow.modelData?.audio) return;
+                                            root.focusedSection = "devices";
+                                            root.focusedDeviceIdx = devRow.index;
                                             const r = Math.max(0, Math.min(1, mx / width));
                                             devRow.modelData.audio.muted = false;
                                             devRow.modelData.audio.volume = r;
@@ -350,9 +576,9 @@ Item {
                                 Layout.preferredWidth: 28
                                 Layout.preferredHeight: 28
                                 radius: 6
-                                color: devMuteMouse.containsMouse ? root.theme.hoverRowBg : root.theme.floatingBg
+                                color: devMuteMouse.containsMouse ? ColorUtils.applyAlpha(root.accent, 0.22) : root.chipFill
                                 border.width: 1
-                                border.color: devRow.isMuted ? root.theme.dangerColor : root.theme.cardBorder
+                                border.color: devRow.isMuted ? root.theme.dangerColor : root.borderSoft
 
                                 MaterialSymbol {
                                     anchors.centerIn: parent
@@ -369,6 +595,8 @@ Item {
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
+                                        root.focusedSection = "devices";
+                                        root.focusedDeviceIdx = devRow.index;
                                         if (devRow.modelData?.audio)
                                             devRow.modelData.audio.muted = !devRow.modelData.audio.muted;
                                     }
@@ -382,7 +610,12 @@ Item {
                             z: -1
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
+                            onEntered: {
+                                root.focusedSection = "devices";
+                                root.focusedDeviceIdx = devRow.index;
+                            }
                             onClicked: {
+                                root.focusedSection = "devices";
                                 root.focusedDeviceIdx = devRow.index;
                                 if (root.isSink) Audio.setDefaultSink(devRow.modelData);
                                 else Audio.setDefaultSource(devRow.modelData);
@@ -398,35 +631,96 @@ Item {
                     color: root.theme.dividerColor
                 }
 
-                // Active Application Streams
-                Text {
-                    text: `ACTIVE STREAMS // [${root.appNodes.length}]`
-                    font.family: root.theme.monoFont
-                    font.pixelSize: 11
-                    font.weight: Font.Bold
-                    color: root.theme.accentPrimary
+                // Section Label: Active Application Streams
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+
+                    Rectangle {
+                        width: 3
+                        height: 12
+                        radius: 2
+                        color: root.focusedSection === "streams" ? root.accentBright : ColorUtils.applyAlpha(root.theme.textMuted, 0.35)
+                    }
+
+                    Text {
+                        text: `ACTIVE STREAMS // [${root.appNodes.length}]`
+                        font.family: root.theme.monoFont
+                        font.pixelSize: 11
+                        font.weight: Font.Bold
+                        color: root.focusedSection === "streams" ? root.accentBright : root.theme.textSecondary
+                    }
                 }
 
                 ListView {
                     id: streamList
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    rightMargin: streamScrollBar.visible ? 10 : 0
                     clip: true
                     spacing: 6
+                    boundsBehavior: Flickable.StopAtBounds
                     model: root.appNodes
+
+                    property bool scrollBarVisible: false
+                    Timer {
+                        id: streamScrollHold
+                        interval: 900
+                        repeat: false
+                        onTriggered: streamList.scrollBarVisible = false
+                    }
+                    function _bumpScroll() {
+                        if (streamList.contentHeight > streamList.height + 1) {
+                            streamList.scrollBarVisible = true;
+                            streamScrollHold.restart();
+                        }
+                    }
+                    onContentYChanged: _bumpScroll()
+                    onMovingChanged: if (moving) _bumpScroll()
+
+                    ScrollBar.vertical: ScrollBar {
+                        id: streamScrollBar
+                        policy: ScrollBar.AlwaysOn
+                        width: 5
+                        active: streamList.scrollBarVisible || hovered || pressed
+                        visible: streamList.contentHeight > streamList.height + 1
+
+                        background: Rectangle {
+                            implicitWidth: 5
+                            radius: 3
+                            color: ColorUtils.applyAlpha("#ffffff", 0.06)
+                            opacity: streamScrollBar.active ? 1.0 : 0.0
+                            Behavior on opacity { NumberAnimation { duration: 200 } }
+                        }
+                        contentItem: Rectangle {
+                            implicitWidth: 5
+                            radius: 3
+                            color: (streamScrollBar.hovered || streamScrollBar.pressed)
+                                ? root.accentBright
+                                : ColorUtils.applyAlpha(root.accentBright, 0.78)
+                            opacity: streamScrollBar.active ? 1.0 : 0.0
+                            Behavior on opacity { NumberAnimation { duration: 200 } }
+                        }
+                    }
 
                     delegate: Rectangle {
                         id: appRow
                         required property var modelData
+                        required property int index
+
+                        readonly property bool isFocused: root.focusedSection === "streams" && index === root.focusedStreamIdx
                         readonly property bool isMuted: modelData?.audio?.muted ?? false
                         readonly property int volPct: Math.round((modelData?.audio?.volume ?? 0) * 100)
 
-                        width: streamList.width
-                        height: 46
+                        width: streamList.width - streamList.rightMargin
+                        height: 48
                         radius: 8
-                        color: root.theme.cardBg
-                        border.width: 1
-                        border.color: root.theme.cardBorder
+                        color: isFocused ? root.cardFocusFill : root.cardFill
+                        border.width: isFocused ? 1.5 : 1.0
+                        border.color: isFocused ? root.accentBright : root.borderSoft
+
+                        Behavior on color { ColorAnimation { duration: 100 } }
+                        Behavior on border.color { ColorAnimation { duration: 100 } }
 
                         RowLayout {
                             anchors.fill: parent
@@ -447,7 +741,7 @@ Item {
 
                             ColumnLayout {
                                 Layout.fillWidth: true
-                                spacing: 2
+                                spacing: 3
 
                                 RowLayout {
                                     Layout.fillWidth: true
@@ -456,21 +750,22 @@ Item {
                                         text: Audio.appNodeDisplayName(appRow.modelData)
                                         font.family: root.theme.uiFont
                                         font.pixelSize: 12
-                                        font.weight: Font.Medium
-                                        color: root.theme.textPrimary
+                                        font.weight: appRow.isFocused ? Font.Bold : Font.Medium
+                                        color: appRow.isFocused ? root.theme.textPrimary : root.theme.textSecondary
                                         elide: Text.ElideRight
                                     }
                                     Text {
                                         text: appRow.isMuted ? "MUTED" : `${appRow.volPct}%`
                                         font.family: root.theme.monoFont
                                         font.pixelSize: 11
-                                        color: appRow.isMuted ? root.theme.dangerColor : root.theme.textSecondary
+                                        font.weight: appRow.isFocused ? Font.Bold : Font.Medium
+                                        color: appRow.isMuted ? root.theme.dangerColor : (appRow.isFocused ? root.accentBright : root.theme.textSecondary)
                                     }
                                 }
 
                                 Item {
                                     Layout.fillWidth: true
-                                    Layout.preferredHeight: 8
+                                    Layout.preferredHeight: 9
 
                                     Rectangle {
                                         anchors.verticalCenter: parent.verticalCenter
@@ -478,7 +773,7 @@ Item {
                                         anchors.right: parent.right
                                         height: 3.5
                                         radius: 2
-                                        color: ColorUtils.applyAlpha(root.theme.textMuted, 0.25)
+                                        color: ColorUtils.applyAlpha("#ffffff", 0.14)
                                     }
                                     Rectangle {
                                         anchors.verticalCenter: parent.verticalCenter
@@ -486,13 +781,15 @@ Item {
                                         width: Math.max(0, Math.min(parent.width, parent.width * Math.min(1, appRow.volPct / 100)))
                                         height: 3.5
                                         radius: 2
-                                        color: appRow.isMuted ? root.theme.textMuted : root.theme.accentSecondary
+                                        color: appRow.isMuted ? root.theme.textMuted : (appRow.isFocused ? root.accentBright : root.theme.accentSecondary)
                                     }
                                     MouseArea {
                                         anchors.fill: parent
                                         cursorShape: Qt.PointingHandCursor
                                         function setAppVol(mx) {
                                             if (!appRow.modelData?.audio) return;
+                                            root.focusedSection = "streams";
+                                            root.focusedStreamIdx = appRow.index;
                                             const r = Math.max(0, Math.min(1, mx / width));
                                             appRow.modelData.audio.muted = false;
                                             appRow.modelData.audio.volume = r;
@@ -509,9 +806,9 @@ Item {
                                 Layout.preferredWidth: 26
                                 Layout.preferredHeight: 26
                                 radius: 6
-                                color: appMuteMouse.containsMouse ? root.theme.hoverRowBg : root.theme.floatingBg
+                                color: appMuteMouse.containsMouse ? ColorUtils.applyAlpha(root.accent, 0.22) : root.chipFill
                                 border.width: 1
-                                border.color: appRow.isMuted ? root.theme.dangerColor : root.theme.cardBorder
+                                border.color: appRow.isMuted ? root.theme.dangerColor : root.borderSoft
 
                                 MaterialSymbol {
                                     anchors.centerIn: parent
@@ -526,10 +823,30 @@ Item {
                                     hoverEnabled: true
                                     cursorShape: Qt.PointingHandCursor
                                     onClicked: {
+                                        root.focusedSection = "streams";
+                                        root.focusedStreamIdx = appRow.index;
                                         if (appRow.modelData?.audio)
                                             appRow.modelData.audio.muted = !appRow.modelData.audio.muted;
                                     }
                                 }
+                            }
+                        }
+
+                        MouseArea {
+                            id: appHover
+                            anchors.fill: parent
+                            z: -1
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onEntered: {
+                                root.focusedSection = "streams";
+                                root.focusedStreamIdx = appRow.index;
+                            }
+                            onClicked: {
+                                root.focusedSection = "streams";
+                                root.focusedStreamIdx = appRow.index;
+                                if (appRow.modelData?.audio)
+                                    appRow.modelData.audio.muted = !appRow.modelData.audio.muted;
                             }
                         }
                     }
@@ -550,28 +867,28 @@ Item {
                     spacing: 8
 
                     Text {
-                        text: "Tab Switch  ·  j/k Nav  ·  Enter Select  ·  Esc Close"
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        text: "Tab Mode · j/k Devices↔Streams · h/l ±Vol · m Mute · Enter Select"
                         font.family: root.theme.monoFont
-                        font.pixelSize: 11
+                        font.pixelSize: 10
                         color: root.theme.textMuted
                     }
-
-                    Item { Layout.fillWidth: true }
 
                     Rectangle {
                         Layout.preferredWidth: mixerTxt.implicitWidth + 18
                         Layout.preferredHeight: 28
                         radius: 6
-                        color: mixerMouse.containsMouse ? root.theme.hoverRowBg : root.theme.floatingBg
+                        color: mixerMouse.containsMouse ? ColorUtils.applyAlpha(root.accent, 0.24) : root.chipFill
                         border.width: 1
-                        border.color: root.theme.cardBorder
+                        border.color: mixerMouse.containsMouse ? root.accentBright : root.borderSoft
 
                         Text {
                             id: mixerTxt
                             anchors.centerIn: parent
                             text: Translation.tr("MIXER APP")
                             font.family: root.theme.monoFont
-                            font.pixelSize: 11
+                            font.pixelSize: 10
                             font.weight: Font.Bold
                             color: root.theme.textSecondary
                         }
@@ -583,6 +900,7 @@ Item {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 Quickshell.execDetached(["bash", "-c", `${Config.options.apps.volumeMixer}`]);
+                                GlobalStates.audioPopupOpen = false;
                                 GlobalStates.sidebarRightOpen = false;
                             }
                         }
@@ -595,6 +913,7 @@ Item {
     component ModeTab: Rectangle {
         id: mTab
         required property var theme
+        required property color accentColor
         required property string label
         required property bool active
         signal clicked()
@@ -602,7 +921,7 @@ Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
         radius: 4
-        color: active ? theme.accentPrimary : (mMouse.containsMouse ? theme.hoverRowBg : "transparent")
+        color: active ? accentColor : (mMouse.containsMouse ? ColorUtils.applyAlpha(accentColor, 0.16) : "transparent")
 
         Text {
             anchors.centerIn: parent

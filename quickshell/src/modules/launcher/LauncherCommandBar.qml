@@ -213,13 +213,12 @@ ColumnLayout {
                     Layout.alignment: Qt.AlignVCenter
                 }
 
-                // Command Prompt (`Q >`)
-                Text {
-                    text: "Q >"
-                    font.family: root.theme.monoFont
-                    font.pixelSize: 16
-                    font.weight: Font.Bold
-                    color: root.theme.accentBright
+                // Tactical optical search reticle (replaces `Q >`)
+                SearchReticleIcon {
+                    size: 20
+                    accentColor: root.theme.accentBright
+                    glowColor: root.theme.accent
+                    active: searchInput.activeFocus || searchInput.text.length > 0
                     Layout.alignment: Qt.AlignVCenter
                 }
 

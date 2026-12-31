@@ -108,7 +108,12 @@ Scope {
             Connections {
                 target: GlobalFocusGrab
                 function onDismissed() {
-                    if (GlobalStates.sidebarRightOpen && !root._closing) {
+                    if (!GlobalStates.sidebarRightOpen || root._closing)
+                        return;
+                    if (GlobalStates.audioPopupOpen) {
+                        // Keep sidebar open when an outside click only dismisses the Audio HUD
+                        Qt.callLater(() => sidebarRoot.syncFocusGrab());
+                    } else {
                         GlobalStates.sidebarRightOpen = false;
                     }
                 }

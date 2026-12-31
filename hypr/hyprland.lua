@@ -353,6 +353,15 @@ hl.layer_rule({
 	xray = false,
 })
 
+-- Apply frosted glass blur strictly inside standalone Audio Mixer HUD chamfered pane
+hl.layer_rule({
+	name = "quickshell-audio-glass",
+	match = { namespace = "^quickshell:audio$" },
+	blur = true,
+	ignore_alpha = 0.22,
+	xray = false,
+})
+
 -- Apply frosted glass blur strictly inside Cockpit Settings HUD chamfered panes
 hl.layer_rule({
 	name = "quickshell-settings-glass",

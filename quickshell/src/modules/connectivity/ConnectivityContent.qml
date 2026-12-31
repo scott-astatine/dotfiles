@@ -664,20 +664,12 @@ Item {
                             Layout.alignment: Qt.AlignVCenter
                         }
 
-                        // Inline Search Prompt (matching Clipboard's `search >` ribbon)
-                        MaterialSymbol {
-                            text: "search"
-                            iconSize: 18
-                            color: root.mode === "SEARCH" ? theme.accentBright : theme.textSecondary
-                            Layout.alignment: Qt.AlignVCenter
-                        }
-
-                        Text {
-                            text: ">"
-                            font.family: theme.monoFont
-                            font.pixelSize: 16
-                            font.weight: Font.Bold
-                            color: theme.accentBright
+                        // Tactical optical search reticle (matching Clipboard & Launcher)
+                        SearchReticleIcon {
+                            size: 20
+                            accentColor: theme.accentBright
+                            glowColor: theme.accentPrimary
+                            active: root.mode === "SEARCH" || searchInput.activeFocus || root.searchQuery.length > 0
                             Layout.alignment: Qt.AlignVCenter
                         }
 

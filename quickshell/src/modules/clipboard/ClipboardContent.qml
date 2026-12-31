@@ -26,9 +26,14 @@ VaporTransitionContainer {
 
     property string searchQuery: ""
     property string activeFilter: "all"
+    property string mode: "NORMAL" // "NORMAL" | "SEARCH"
+    property string pendingChord: "" // "" | "g" | "d"
     property bool _selectTopOnRefresh: false
     readonly property var filterOrder: ["all", "image", "code", "url", "color", "text"]
     readonly property bool isEditingPreview: previewPane.editing
+    readonly property string activeModeLabel: isEditingPreview
+        ? "EDIT"
+        : (pendingChord !== "" ? `${pendingChord}_` : mode)
 
     readonly property ClipboardTheme clipTheme: ClipboardTheme {
         id: clipTheme
@@ -42,9 +47,42 @@ VaporTransitionContainer {
         return filteredEntries[idx] ?? "";
     }
 
+    Timer {
+        id: chordTimer
+        interval: 500
+        repeat: false
+        onTriggered: root.pendingChord = ""
+    }
+
+    function clearChord() {
+        chordTimer.stop();
+        root.pendingChord = "";
+    }
+
+    function focusNormal() {
+        root.clearChord();
+        root.mode = "NORMAL";
+        hudStage.forceActiveFocus();
+    }
+
     function focusSearch() {
+        root.clearChord();
+        root.mode = "SEARCH";
         searchInput.forceActiveFocus();
         searchInput.selectAll();
+    }
+
+    function jumpToIndex(idx) {
+        const total = entriesList.count;
+        if (total <= 0) return;
+        const clamped = Math.max(0, Math.min(total - 1, idx));
+        entriesList.currentIndex = clamped;
+        if (clamped === 0)
+            entriesList.positionViewAtBeginning();
+        else if (clamped === total - 1)
+            entriesList.positionViewAtEnd();
+        else
+            entriesList.positionViewAtIndex(clamped, ListView.Contain);
     }
 
     function cycleFilter(step) {
@@ -93,7 +131,7 @@ VaporTransitionContainer {
 
     onOpenStarted: {
         Cliphist.refresh();
-        Qt.callLater(() => root.focusSearch());
+        Qt.callLater(() => root.focusNormal());
     }
 
     Connections {
@@ -117,6 +155,7 @@ VaporTransitionContainer {
 
         Keys.onPressed: event => {
             if (root.isEditingPreview) {
+                root.clearChord();
                 if (event.key === Qt.Key_Escape) {
                     previewPane.cancelEdit(true);
                     event.accepted = true;
@@ -126,8 +165,48 @@ VaporTransitionContainer {
                 }
                 return;
             }
+
+            const ctrl = Boolean(event.modifiers & Qt.ControlModifier);
+            const shift = Boolean(event.modifiers & Qt.ShiftModifier);
+
+            // Handle pending two-key Vim chords (`gg` top, `dd` delete)
+            if (root.pendingChord === "g") {
+                root.clearChord();
+                if (!ctrl && !shift && event.key === Qt.Key_G) {
+                    root.jumpToIndex(0);
+                    event.accepted = true;
+                    return;
+                }
+            } else if (root.pendingChord === "d") {
+                root.clearChord();
+                if (!ctrl && !shift && event.key === Qt.Key_D) {
+                    root.deleteSelected();
+                    event.accepted = true;
+                    return;
+                }
+            }
+
             if (event.key === Qt.Key_Escape) {
+                root.clearChord();
                 root.dismiss();
+                event.accepted = true;
+            } else if (!ctrl && event.text === "/") {
+                root.focusSearch();
+                event.accepted = true;
+            } else if (!ctrl && shift && event.key === Qt.Key_G) {
+                root.jumpToIndex(entriesList.count - 1);
+                event.accepted = true;
+            } else if (!ctrl && !shift && event.key === Qt.Key_G) {
+                root.pendingChord = "g";
+                chordTimer.restart();
+                event.accepted = true;
+            } else if (!ctrl && !shift && event.key === Qt.Key_D) {
+                root.pendingChord = "d";
+                chordTimer.restart();
+                event.accepted = true;
+            } else if (!ctrl && !shift && event.key === Qt.Key_E) {
+                if (previewPane.isEditableType)
+                    previewPane.startEdit();
                 event.accepted = true;
             } else if (event.key === Qt.Key_Tab) {
                 root.cycleFilter(1);
@@ -135,19 +214,19 @@ VaporTransitionContainer {
             } else if (event.key === Qt.Key_Backtab) {
                 root.cycleFilter(-1);
                 event.accepted = true;
-            } else if (event.key === Qt.Key_Down || ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_N)) {
+            } else if ((!ctrl && !shift && event.key === Qt.Key_J) || event.key === Qt.Key_Down || (ctrl && event.key === Qt.Key_N)) {
                 root.moveSelection(1);
                 event.accepted = true;
-            } else if (event.key === Qt.Key_Up || ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_P)) {
+            } else if ((!ctrl && !shift && event.key === Qt.Key_K) || event.key === Qt.Key_Up || (ctrl && event.key === Qt.Key_P)) {
                 root.moveSelection(-1);
                 event.accepted = true;
             } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                 root.copyAndClose(root.selectedEntry);
                 event.accepted = true;
-            } else if ((event.modifiers & Qt.ShiftModifier) && event.key === Qt.Key_Delete) {
+            } else if (shift && event.key === Qt.Key_Delete) {
                 Cliphist.wipe();
                 event.accepted = true;
-            } else if (event.key === Qt.Key_Delete || ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_D)) {
+            } else if (event.key === Qt.Key_Delete || (ctrl && event.key === Qt.Key_D)) {
                 root.deleteSelected();
                 event.accepted = true;
             }
@@ -220,23 +299,15 @@ VaporTransitionContainer {
                         Layout.alignment: Qt.AlignVCenter
                     }
 
-                    MaterialSymbol {
-                        text: "search"
-                        iconSize: 18
-                        color: root.clipTheme.textSecondary
+                    SearchReticleIcon {
+                        size: 20
+                        accentColor: root.clipTheme.accentBright
+                        glowColor: root.clipTheme.accent
+                        active: searchInput.activeFocus || root.searchQuery.length > 0
                         Layout.alignment: Qt.AlignVCenter
                     }
 
-                    Text {
-                        text: ">"
-                        font.family: root.clipTheme.monoFont
-                        font.pixelSize: 16
-                        font.weight: Font.Bold
-                        color: root.clipTheme.accentBright
-                        Layout.alignment: Qt.AlignVCenter
-                    }
-
-                    // Search text field
+                    // Search text field (press `/` in NORMAL mode to focus)
                     TextInput {
                         id: searchInput
                         Layout.fillWidth: true
@@ -248,7 +319,7 @@ VaporTransitionContainer {
                         selectionColor: root.clipTheme.accent
                         selectedTextColor: root.clipTheme.accentFg
                         clip: true
-                        focus: true
+                        focus: false
 
                         Text {
                             anchors.fill: parent
@@ -257,6 +328,15 @@ VaporTransitionContainer {
                             text: Translation.tr("Search clipboard...")
                             font: searchInput.font
                             color: root.clipTheme.textMuted
+                        }
+
+                        onActiveFocusChanged: {
+                            if (activeFocus) {
+                                root.clearChord();
+                                root.mode = "SEARCH";
+                            } else if (root.mode === "SEARCH") {
+                                root.mode = "NORMAL";
+                            }
                         }
 
                         onTextEdited: root.searchQuery = text
@@ -273,7 +353,12 @@ VaporTransitionContainer {
                                 return;
                             }
                             if (event.key === Qt.Key_Escape) {
-                                root.dismiss();
+                                root.searchQuery = "";
+                                searchInput.text = "";
+                                root.focusNormal();
+                                event.accepted = true;
+                            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                                root.focusNormal();
                                 event.accepted = true;
                             } else if (event.key === Qt.Key_Tab) {
                                 root.cycleFilter(1);
@@ -287,15 +372,44 @@ VaporTransitionContainer {
                             } else if (event.key === Qt.Key_Up || ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_P)) {
                                 root.moveSelection(-1);
                                 event.accepted = true;
-                            } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                                root.copyAndClose(root.selectedEntry);
-                                event.accepted = true;
-                            } else if ((event.modifiers & Qt.ShiftModifier) && event.key === Qt.Key_Delete) {
-                                Cliphist.wipe();
-                                event.accepted = true;
-                            } else if (event.key === Qt.Key_Delete || ((event.modifiers & Qt.ControlModifier) && event.key === Qt.Key_D)) {
-                                root.deleteSelected();
-                                event.accepted = true;
+                            }
+                        }
+                    }
+
+                    // `/` Search / `×` Clear keycap badge (matching Wi-Fi & Bluetooth)
+                    Rectangle {
+                        Layout.alignment: Qt.AlignVCenter
+                        implicitWidth: 26
+                        implicitHeight: 26
+                        radius: 5
+                        color: root.mode === "SEARCH"
+                            ? ColorUtils.applyAlpha(root.clipTheme.accent, 0.24)
+                            : root.clipTheme.chipBg
+                        border.width: 1
+                        border.color: root.mode === "SEARCH"
+                            ? root.clipTheme.accentBright
+                            : root.clipTheme.borderSoft
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: root.searchQuery.length > 0 ? "×" : "/"
+                            font.family: root.clipTheme.monoFont
+                            font.pixelSize: 12
+                            font.weight: Font.Bold
+                            color: root.mode === "SEARCH" ? root.clipTheme.accentBright : root.clipTheme.textSecondary
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (root.searchQuery.length > 0) {
+                                    root.searchQuery = "";
+                                    searchInput.text = "";
+                                    root.focusNormal();
+                                } else {
+                                    root.focusSearch();
+                                }
                             }
                         }
                     }
@@ -526,7 +640,7 @@ VaporTransitionContainer {
                         onEntrySaved: {
                             root._selectTopOnRefresh = true;
                         }
-                        onRequestRestoreFocus: root.focusSearch()
+                        onRequestRestoreFocus: root.focusNormal()
                     }
                 }
             }
@@ -547,21 +661,57 @@ VaporTransitionContainer {
                     anchors.centerIn: parent
                     spacing: 10
 
+                    // Active Vim mode badge (`NORMAL` / `SEARCH` / `EDIT` / chord)
+                    Rectangle {
+                        implicitWidth: modePillTxt.implicitWidth + 14
+                        implicitHeight: 20
+                        radius: 4
+                        color: root.isEditingPreview || root.mode === "SEARCH" || root.pendingChord !== ""
+                            ? ColorUtils.applyAlpha(root.clipTheme.accent, 0.24)
+                            : root.clipTheme.chipBg
+                        border.width: 1
+                        border.color: root.isEditingPreview || root.mode === "SEARCH" || root.pendingChord !== ""
+                            ? root.clipTheme.accentBright
+                            : root.clipTheme.borderSoft
+                        Text {
+                            id: modePillTxt
+                            anchors.centerIn: parent
+                            text: root.activeModeLabel
+                            font.family: root.clipTheme.monoFont
+                            font.pixelSize: 10
+                            font.weight: Font.Bold
+                            color: root.isEditingPreview || root.mode === "SEARCH" || root.pendingChord !== ""
+                                ? root.clipTheme.accentBright
+                                : root.clipTheme.textPrimary
+                        }
+                    }
+
                     Repeater {
-                        model: root.isEditingPreview
+                        readonly property var items: root.isEditingPreview
                             ? [
-                                "[ Ctrl+S / Ctrl+Enter Save ]",
-                                "[ Esc Cancel ]",
-                                "[ Replaces original entry ]"
+                                "[ Ctrl+N/P/H/L Move ]",
+                                "[ Ctrl+W Del Word ]",
+                                "[ Ctrl+S Save ]",
+                                "[ Esc Cancel ]"
                             ]
-                            : [
-                                "[ Ctrl+N / Ctrl+P Navigate ]",
-                                "[ Tab Filter ]",
-                                "[ Enter Copy ]",
-                                "[ Ctrl+D / Del Delete ]",
-                                "[ Shift+Del Wipe ]",
-                                "[ Esc Close ]"
-                            ]
+                            : (root.mode === "SEARCH"
+                                ? [
+                                    "[ Enter Apply ]",
+                                    "[ Up/Down Nav ]",
+                                    "[ Tab Filter ]",
+                                    "[ Esc Clear ]"
+                                ]
+                                : [
+                                    "[ j/k Nav ]",
+                                    "[ gg/G Top/Bot ]",
+                                    "[ / Search ]",
+                                    "[ e Edit ]",
+                                    "[ dd Del ]",
+                                    "[ Tab Filter ]",
+                                    "[ Enter Copy ]",
+                                    "[ Esc Close ]"
+                                ])
+                        model: items
                         delegate: Row {
                             id: fDelegate
                             required property string modelData
@@ -575,7 +725,7 @@ VaporTransitionContainer {
                                 color: root.clipTheme.textSecondary
                             }
                             Text {
-                                visible: fDelegate.index < (root.isEditingPreview ? 2 : 5)
+                                visible: fDelegate.index < (root.isEditingPreview ? 3 : (root.mode === "SEARCH" ? 3 : 7))
                                 text: "·"
                                 font.family: root.clipTheme.monoFont
                                 font.pixelSize: 11

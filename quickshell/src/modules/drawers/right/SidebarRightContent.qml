@@ -5,7 +5,6 @@ import "../../../components"
 import "../../../core"
 import "../../../core/functions"
 import "../../fileExplorer"
-import "./volumeMixer"
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -22,15 +21,13 @@ Item {
     property bool panelOpen: true
     property bool closing: false
 
-    property bool audioDialogOpen: false
-    property bool audioDialogIsSink: true
     property bool cheatsheetOpen: false
     property int focusedLowerPane: 1 // 0 = WorkspaceCard, 1 = AlertsCard
     property int _glitchCycleIdx: 0
 
     readonly property bool hasMedia: mediaCard.hasMedia
     readonly property int desiredPanelHeight: hasMedia ? 942 : 632
-    readonly property bool isInteractiveOverlayActive: audioDialogOpen || cheatsheetOpen || GlobalStates.sessionOpen
+    readonly property bool isInteractiveOverlayActive: GlobalStates.audioPopupOpen || cheatsheetOpen || GlobalStates.sessionOpen
     readonly property bool glitchEligible: panelOpen && !closing && !panelHover.hovered && !isInteractiveOverlayActive
 
     SidebarRightTheme {
@@ -78,8 +75,9 @@ Item {
 
     function openAudioDialog(isSink) {
         haltAllGlitches();
-        audioDialogIsSink = isSink;
-        audioDialogOpen = true;
+        // Keep the right sidebar open behind the standalone glossy audio mixer HUD
+        GlobalStates.audioPopupIsSink = isSink;
+        GlobalStates.audioPopupOpen = true;
     }
 
     function openConnectivity(tab) {
@@ -95,7 +93,7 @@ Item {
     }
 
     function ensureFocus() {
-        if (!audioDialogOpen && !GlobalStates.sessionOpen) {
+        if (!GlobalStates.audioPopupOpen && !GlobalStates.sessionOpen) {
             keyScope.forceActiveFocus();
         }
     }
@@ -104,20 +102,25 @@ Item {
         target: GlobalStates
         function onSidebarRightOpenChanged() {
             if (GlobalStates.sidebarRightOpen) {
-                root.audioDialogOpen = false;
                 root.cheatsheetOpen = false;
                 Qt.callLater(() => root.ensureFocus());
             } else {
                 root.haltAllGlitches();
-                root.audioDialogOpen = false;
                 root.cheatsheetOpen = false;
             }
+        }
+
+        function onAudioPopupOpenChanged() {
+            if (GlobalStates.audioPopupOpen)
+                root.haltAllGlitches();
+            else if (GlobalStates.sidebarRightOpen)
+                Qt.callLater(() => root.ensureFocus());
         }
 
         function onSessionOpenChanged() {
             if (GlobalStates.sessionOpen) {
                 root.haltAllGlitches();
-                root.audioDialogOpen = false;
+                GlobalStates.audioPopupOpen = false;
                 root.cheatsheetOpen = false;
                 Qt.callLater(() => sessionPowerPopup.focusFirstAction());
             } else {
@@ -139,10 +142,10 @@ Item {
     FocusScope {
         id: keyScope
         anchors.fill: parent
-        focus: !root.audioDialogOpen
+        focus: !GlobalStates.audioPopupOpen
 
         Keys.onPressed: (event) => {
-            if (root.audioDialogOpen) return;
+            if (GlobalStates.audioPopupOpen) return;
 
             if (GlobalStates.sessionOpen) {
                 if (event.key === Qt.Key_Escape) {
@@ -525,19 +528,6 @@ Item {
         backdropSource: keyScope
         onDismiss: {
             GlobalStates.sessionOpen = false;
-            root.ensureFocus();
-        }
-    }
-
-    // Audio Output / Input Device & Stream Mixer Dialog (RMB on AUDIO/MIC, no vapor anim)
-    AudioDevicePopup {
-        id: audioPopup
-        anchors.fill: parent
-        theme: theme
-        shown: root.audioDialogOpen
-        isSink: root.audioDialogIsSink
-        onDismiss: {
-            root.audioDialogOpen = false;
             root.ensureFocus();
         }
     }

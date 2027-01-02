@@ -300,29 +300,38 @@ VaporTransitionContainer {
                     return Math.round(avail * 0.56);
                 }
 
-                // Header + Output/Input Segmented Mode Pill
-                RowLayout {
+                // Header with left title, dead-center equal-width Output/Input pill, and right close button
+                Item {
                     Layout.fillWidth: true
-                    spacing: 10
+                    Layout.preferredHeight: 28
 
-                    MaterialSymbol {
-                        text: root.isSink ? "media_output" : "mic"
-                        iconSize: 20
-                        color: root.accentBright
+                    Row {
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 8
+
+                        MaterialSymbol {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.isSink ? "media_output" : "mic"
+                            iconSize: 20
+                            color: root.accentBright
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.isSink ? "AUDIO OUTPUT" : "AUDIO INPUT"
+                            font.family: root.theme.monoFont
+                            font.pixelSize: 13
+                            font.weight: Font.Bold
+                            color: root.theme.textPrimary
+                        }
                     }
 
-                    Text {
-                        text: root.isSink ? "AUDIO OUTPUT" : "AUDIO INPUT"
-                        font.family: root.theme.monoFont
-                        font.pixelSize: 13
-                        font.weight: Font.Bold
-                        color: root.theme.textPrimary
-                    }
-
-                    // Mode Toggle Pill
+                    // Dead-center Mode Toggle Pill (exact 50/50 halves, never shifts on tab switch)
                     Rectangle {
-                        Layout.preferredWidth: 162
-                        Layout.preferredHeight: 28
+                        anchors.centerIn: parent
+                        width: 168
+                        height: 28
                         radius: 6
                         color: root.chipFill
                         border.width: 1
@@ -350,12 +359,12 @@ VaporTransitionContainer {
                         }
                     }
 
-                    Item { Layout.fillWidth: true }
-
                     // Close Button
                     Rectangle {
-                        Layout.preferredWidth: 28
-                        Layout.preferredHeight: 28
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 28
+                        height: 28
                         radius: 6
                         color: closeMouse.containsMouse ? root.theme.dangerBg : root.chipFill
                         border.width: 1
@@ -918,6 +927,7 @@ VaporTransitionContainer {
         required property bool active
         signal clicked()
 
+        Layout.preferredWidth: 0
         Layout.fillWidth: true
         Layout.fillHeight: true
         radius: 4

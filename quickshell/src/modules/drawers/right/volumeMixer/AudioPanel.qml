@@ -121,10 +121,6 @@ Scope {
             implicitWidth: Math.round(Math.min(screenW - 24, 560 + vaporPad))
             implicitHeight: Math.max(320, Math.min(maxPanelHeight, audioContent.desiredHeight)) + vaporPad
 
-            Behavior on implicitHeight {
-                NumberAnimation { duration: 140; easing.type: Easing.OutCubic }
-            }
-
             mask: Region {
                 item: audioContent
             }

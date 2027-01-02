@@ -25,8 +25,7 @@ Singleton {
     readonly property var source: HardwareService.source
     readonly property real hardMaxValue: HardwareService.hardMaxValue
     readonly property var audioTheme: HardwareService.audioTheme
-    property real value: HardwareService.audioValue
-    onValueChanged: { HardwareService.audioValue = value; }
+    readonly property real value: HardwareService.audioValue
     readonly property var outputAppNodes: HardwareService.outputAppNodes
     readonly property var inputAppNodes: HardwareService.inputAppNodes
     readonly property var outputDevices: HardwareService.outputDevices

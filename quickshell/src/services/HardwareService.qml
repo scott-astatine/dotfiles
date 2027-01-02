@@ -24,7 +24,7 @@ Singleton {
     property PwNode source: Pipewire.defaultAudioSource
     readonly property real hardMaxValue: 2.00
     property string audioTheme: Config.options.sounds.theme
-    property real audioValue: sink?.audio.volume ?? 0
+    readonly property real audioValue: sink?.audio?.volume ?? 0
 
     function friendlyDeviceName(node) {
         return (node?.nickname || node?.description || Translation.tr("Unknown"))

@@ -18,7 +18,7 @@ PACKAGES=(
     networkmanager bluez bluez-utils
     wl-clipboard cliphist grim slurp wf-recorder libnotify
     jq curl file imagemagick matugen iputils libqalculate
-    brightnessctl ddcutil playerctl
+    brightnessctl ddcutil playerctl cava
     fcitx5 fcitx5-gtk fcitx5-qt fcitx5-hangul fcitx5-configtool qt6ct
     gnome-keyring libsecret
     noto-fonts noto-fonts-cjk noto-fonts-emoji ttf-jetbrains-mono-nerd ttf-roboto ttf-material-symbols-variable fontconfig libarchive
@@ -30,12 +30,17 @@ AUR_PACKAGES=(otf-space-grotesk ttf-readex-pro ttf-nanum mpvpaper)
 
 WITH_GREETD=false
 REFRESH_LOCAL_CONFIG=false
+UPDATE_MODE=false
+BACKUP_STAMP="$(date +%Y%m%d-%H%M%S)"
 
 usage() {
     cat <<'EOF'
 Usage: ./install.sh [OPTIONS]
 
 Options:
+  --update                  Pull latest repo updates (fast-forward only), install newly
+                            missing packages, verify symlinks, merge new config.json
+                            keys without overwriting local values, and reload Hyprland.
   --with-greetd             Install and configure the Quickshell greetd login screen.
   --refresh-local-config    Replace local config.json, colors.conf, and greetd/config.toml
                             from their tracked .example templates. Existing files are
@@ -50,6 +55,9 @@ EOF
 
 while (($#)); do
     case "$1" in
+        --update)
+            UPDATE_MODE=true
+            ;;
         --with-greetd)
             WITH_GREETD=true
             ;;
@@ -89,6 +97,13 @@ command -v pacman >/dev/null 2>&1 || die "pacman was not found."
 (( EUID != 0 )) || die "Run this script as your regular user; it will use sudo for system changes."
 [[ -f "$DOTFILES_DIR/quickshell/shell.qml" ]] || die "Run this script from the cloned dotfiles repository."
 [[ -f "$DOTFILES_DIR/hypr/hyprland.lua" ]] || die "The Hyprland config was not found in this checkout."
+
+if [[ "$UPDATE_MODE" == true ]]; then
+    command -v git >/dev/null 2>&1 || die "git is required for --update."
+    [[ -d "$DOTFILES_DIR/.git" ]] || die "--update requires a git checkout."
+    printf 'Pulling latest updates (fast-forward only)...\n'
+    git -C "$DOTFILES_DIR" pull --ff-only || die "git pull --ff-only failed. Resolve local changes/diverged history first."
+fi
 
 missing_packages=()
 for package in "${PACKAGES[@]}"; do
@@ -227,7 +242,7 @@ seed_local_config() {
     local destination="$2"
     local label="$3"
     local backup_root="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles/config-backups"
-    local backup_dir stamp temp_path
+    local backup_dir temp_path
 
     [[ -f "$template" ]] || die "Missing local config template: $template"
     if [[ -e "$destination" || -L "$destination" ]]; then
@@ -236,8 +251,7 @@ seed_local_config() {
             return
         fi
 
-        stamp="$(date +%Y%m%d-%H%M%S)"
-        backup_dir="$backup_root/$stamp"
+        backup_dir="$backup_root/$BACKUP_STAMP"
         mkdir -p -- "$backup_dir"
         cp -a -- "$destination" "$backup_dir/$label"
         printf 'Backed up %s -> %s\n' "$destination" "$backup_dir/$label"
@@ -252,14 +266,67 @@ seed_local_config() {
     mv -f -- "$temp_path" "$destination"
 }
 
+merge_missing_json_keys() {
+    local template="$1"
+    local target="$2"
+    [[ -f "$template" && -f "$target" ]] || return 0
+    python3 - "$template" "$target" <<'PY'
+import json, os, sys, tempfile
+
+template_path, target_path = sys.argv[1], sys.argv[2]
+try:
+    with open(template_path, "r", encoding="utf-8") as f:
+        template = json.load(f)
+    with open(target_path, "r", encoding="utf-8") as f:
+        current = json.load(f)
+except Exception as exc:
+    print(f"Warning: skipping config.json merge ({exc})", file=sys.stderr)
+    sys.exit(0)
+
+if not isinstance(template, dict) or not isinstance(current, dict):
+    sys.exit(0)
+
+added = []
+def merge(dst, src, prefix=""):
+    for k, v in src.items():
+        path = f"{prefix}.{k}" if prefix else k
+        if k not in dst:
+            dst[k] = v
+            added.append(path)
+        elif isinstance(dst[k], dict) and isinstance(v, dict):
+            merge(dst[k], v, path)
+
+merge(current, template)
+if not added:
+    print("Local quickshell/config.json already has all template keys.")
+    sys.exit(0)
+
+dir_name = os.path.dirname(os.path.abspath(target_path))
+fd, tmp_path = tempfile.mkstemp(prefix="config.json.tmp.", dir=dir_name)
+try:
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(current, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    os.chmod(tmp_path, os.stat(target_path).st_mode & 0o777)
+    os.replace(tmp_path, target_path)
+    print(f"Added {len(added)} new default key(s) to quickshell/config.json: {', '.join(added[:8])}" + (" ..." if len(added) > 8 else ""))
+except Exception:
+    if os.path.exists(tmp_path):
+        os.unlink(tmp_path)
+    raise
+PY
+}
+
 # Migrate local files from an existing config directory or an older checkout
 # before replacing those directories with links to this checkout.
 preserve_existing_local_config \
     "$USER_CONFIG_DIR/quickshell/config.json" "$DOTFILES_DIR/quickshell/config.json" "quickshell-config.json"
 preserve_existing_local_config \
     "$USER_CONFIG_DIR/hypr/colors.conf" "$DOTFILES_DIR/hypr/colors.conf" "hypr-colors.conf"
-preserve_existing_local_config \
-    "/etc/greetd/config.toml" "$DOTFILES_DIR/greetd/config.toml" "greetd-config.toml"
+if [[ "$WITH_GREETD" == true && -f /etc/greetd/config.toml ]] && grep -Fq '/etc/greetd/hyprland.lua' /etc/greetd/config.toml 2>/dev/null; then
+    preserve_existing_local_config \
+        "/etc/greetd/config.toml" "$DOTFILES_DIR/greetd/config.toml" "greetd-config.toml"
+fi
 
 seed_local_config "$DOTFILES_DIR/quickshell/config.json.example" \
     "$DOTFILES_DIR/quickshell/config.json" "quickshell-config.json"
@@ -267,6 +334,10 @@ seed_local_config "$DOTFILES_DIR/hypr/colors.conf.example" \
     "$DOTFILES_DIR/hypr/colors.conf" "hypr-colors.conf"
 seed_local_config "$DOTFILES_DIR/greetd/config.toml.example" \
     "$DOTFILES_DIR/greetd/config.toml" "greetd-config.toml"
+
+if [[ "$UPDATE_MODE" == true && "$REFRESH_LOCAL_CONFIG" != true ]]; then
+    merge_missing_json_keys "$DOTFILES_DIR/quickshell/config.json.example" "$DOTFILES_DIR/quickshell/config.json"
+fi
 
 link_path "$DOTFILES_DIR/quickshell" "$USER_CONFIG_DIR/quickshell"
 link_path "$DOTFILES_DIR/hypr" "$USER_CONFIG_DIR/hypr"
@@ -278,19 +349,38 @@ link_path "$DOTFILES_DIR/quickshell/src/scripts/wallpaper/shufflewallpaper" "$HO
 mkdir -p -- "$HOME/.cache"
 
 mkdir -p -- "$HOME/.local/share"
-python -m venv --system-site-packages "$HOME/.local/share/quickshell-venv"
+if [[ ! -x "$HOME/.local/share/quickshell-venv/bin/python" ]]; then
+    python -m venv --system-site-packages "$HOME/.local/share/quickshell-venv"
+else
+    printf 'quickshell-venv already exists.\n'
+fi
 
-# Build initial theme-synced Cockpit-HUD cursor pack (Hyprcursor + Xcursor)
-python3 "$DOTFILES_DIR/quickshell/src/scripts/cursor/generate_cursor.py" --force --no-reload
+# Build initial theme-synced Cockpit-HUD cursor pack (Hyprcursor + Xcursor) if missing
+if [[ ! -f "$HOME/.icons/Cockpit-HUD/manifest.hl" ]]; then
+    python3 "$DOTFILES_DIR/quickshell/src/scripts/cursor/generate_cursor.py" --force --no-reload
+else
+    printf 'Cockpit-HUD cursor theme already built.\n'
+fi
 
 if [[ "$WITH_GREETD" == true ]]; then
     run_privileged pacman -S --needed greetd
     run_privileged bash "$DOTFILES_DIR/greetd/install-greetd.sh"
 fi
 
-run_privileged systemctl enable --now NetworkManager.service bluetooth.service
-if ! systemctl --user enable --now pipewire.socket pipewire-pulse.socket wireplumber.service; then
-    printf 'Warning: could not start PipeWire user services now; they can be started after login.\n' >&2
+if [[ "$UPDATE_MODE" != true ]]; then
+    run_privileged systemctl enable --now NetworkManager.service bluetooth.service
+    if ! systemctl --user enable --now pipewire.socket pipewire-pulse.socket wireplumber.service; then
+        printf 'Warning: could not start PipeWire user services now; they can be started after login.\n' >&2
+    fi
+else
+    if ! systemctl is-enabled NetworkManager.service >/dev/null 2>&1 || ! systemctl is-enabled bluetooth.service >/dev/null 2>&1; then
+        run_privileged systemctl enable --now NetworkManager.service bluetooth.service
+    fi
+fi
+
+if [[ "$UPDATE_MODE" == true && -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && command -v hyprctl >/dev/null 2>&1; then
+    printf 'Reloading Hyprland configuration...\n'
+    hyprctl reload >/dev/null || printf 'Warning: hyprctl reload returned non-zero.\n' >&2
 fi
 
 if getent group i2c >/dev/null 2>&1 && ! id -nG "$USER" | grep -qw i2c; then

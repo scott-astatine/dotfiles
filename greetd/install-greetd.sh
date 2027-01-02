@@ -22,12 +22,17 @@ TARGET_HOME="$(getent passwd "$TARGET_USER" | cut -d: -f6)"
 
 LOCAL_GREETD_CONFIG="$SCRIPT_DIR/config.toml"
 GREETD_CONFIG_TEMPLATE="$SCRIPT_DIR/config.toml.example"
+TARGET_GROUP="$(id -gn "$TARGET_USER")"
 if [[ ! -f "$LOCAL_GREETD_CONFIG" ]]; then
-    if [[ -f /etc/greetd/config.toml ]]; then
-        runuser -u "$TARGET_USER" -- cp -- /etc/greetd/config.toml "$LOCAL_GREETD_CONFIG"
-        echo ":: Preserved existing /etc/greetd/config.toml as $LOCAL_GREETD_CONFIG"
+    if [[ -f /etc/greetd/config.toml ]] && grep -Fq '/etc/greetd/hyprland.lua' /etc/greetd/config.toml 2>/dev/null; then
+        cp -- /etc/greetd/config.toml "$LOCAL_GREETD_CONFIG"
+        chown "$TARGET_USER:$TARGET_GROUP" "$LOCAL_GREETD_CONFIG"
+        chmod 644 "$LOCAL_GREETD_CONFIG"
+        echo ":: Preserved existing Quickshell /etc/greetd/config.toml as $LOCAL_GREETD_CONFIG"
     elif [[ -f "$GREETD_CONFIG_TEMPLATE" ]]; then
-        runuser -u "$TARGET_USER" -- cp -- "$GREETD_CONFIG_TEMPLATE" "$LOCAL_GREETD_CONFIG"
+        cp -- "$GREETD_CONFIG_TEMPLATE" "$LOCAL_GREETD_CONFIG"
+        chown "$TARGET_USER:$TARGET_GROUP" "$LOCAL_GREETD_CONFIG"
+        chmod 644 "$LOCAL_GREETD_CONFIG"
         echo ":: Seeded $LOCAL_GREETD_CONFIG from template"
     else
         echo "Error: Neither a local greetd config nor its template exists." >&2
